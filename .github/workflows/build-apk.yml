@@ -7,6 +7,9 @@ on:
       - master
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     name: Build Debug APK
@@ -52,9 +55,25 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
+      - name: Prepare APK for Release
+        run: |
+          mkdir -p release-assets
+          cp android/app/build/outputs/apk/debug/app-debug.apk "release-assets/IG-Memory-Studio-v1.0.${{ github.run_number }}.apk"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          APK_FILE="release-assets/IG-Memory-Studio-${TAG}.apk"
+          gh release create "$TAG" "$APK_FILE" \
+            --title "IG Memory Studio $TAG" \
+            --notes "Build otomatis IG Memory Studio ($TAG) dari commit ${GITHUB_SHA::7}. Unduh file .apk di bawah lalu pasang langsung di perangkat Android." \
+            --latest
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ig-memory-studio-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: ig-memory-studio-apk
+          path: release-assets/IG-Memory-Studio-v1.0.*.apk
           if-no-files-found: error

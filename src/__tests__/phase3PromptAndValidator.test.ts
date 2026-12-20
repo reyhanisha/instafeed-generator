@@ -219,4 +219,33 @@ describe('Fase 3: AI Prompt Builder & Sandbox Theme Validator', () => {
     expect(prompt6).toContain("format: 'grid6'");
     expect(prompt6).toContain('3240 × 2700');
   });
+
+  it('includes external image reference directives with mandatory system tone override', () => {
+    const promptRef = buildThemePrompt({
+      themeName: 'Editorial Ref Blue',
+      themeId: 'editorial-ref-blue-01',
+      format: 'single',
+      engine: '2d',
+      artDirection: 'full-bleed-pixel-mist',
+      seamTopColor: '#29487D',
+      seamBottomColor: '#2563EB',
+      slotCount: 1,
+      slotStyleNotes: 'Full-bleed mist',
+      noTextMode: false,
+      textFields: [{ id: 'title', label: 'Judul', defaultValue: 'First pict' }],
+      selectedAssetIds: [],
+      selectedFonts: [],
+      extraNotes: '',
+      externalImageMode: true,
+      referenceCopyFocus: ['layout', 'frame', 'decor'],
+      referenceImageNotes: 'Tiru foto full-bleed dan stiker pojok.',
+    });
+
+    expect(promptRef).toContain('MODE REFERENSI GAMBAR EKSTERNAL');
+    expect(promptRef).toContain('PENYESUAIAN TONE WARNA WAJIB');
+    expect(promptRef).toContain('#29487D');
+    expect(promptRef).toContain('#2563EB');
+    expect(promptRef).toContain('Tiru foto full-bleed dan stiker pojok.');
+    expect(promptRef).toContain('window.ThemeRegistry.register');
+  });
 });

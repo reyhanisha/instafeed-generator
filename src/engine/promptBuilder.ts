@@ -9,6 +9,7 @@ import type {
 import { BACKDROP_GRADIENT_STYLES } from './romanticProps';
 
 export type ArtDirectionPreset =
+  | 'full-bleed-pixel-mist'
   | 'fresh-blue-pixel-couple'
   | 'fresh-blue-scrapbook'
   | 'swiss-editorial'
@@ -36,6 +37,8 @@ export interface ExistingThemeSummary {
   hasTextFields: boolean;
 }
 
+export type ReferenceCopyFocus = 'layout' | 'frame' | 'typography' | 'decor';
+
 export interface PromptFormData {
   themeName: string;
   themeId: string;
@@ -53,6 +56,9 @@ export interface PromptFormData {
   selectedAssetIds: string[];
   selectedFonts: string[];
   extraNotes: string;
+  externalImageMode?: boolean;
+  referenceCopyFocus?: ReferenceCopyFocus[];
+  referenceImageNotes?: string;
 }
 
 export const ART_DIRECTION_PRESETS: {
@@ -60,6 +66,12 @@ export const ART_DIRECTION_PRESETS: {
   label: string;
   summary: string;
 }[] = [
+  {
+    id: 'full-bleed-pixel-mist',
+    label: 'Full-Bleed Foto Penuh + Mist',
+    summary:
+      'Foto mengisi 100% kanvas (full-bleed) tanpa kotak card tebal; tepi atas & bawah memudar halus mengikuti seamTop/seamBottom agar nyambung di grid IG, dibingkai garis hairline tipis & stiker pixel lucu di tepi.',
+  },
   {
     id: 'fresh-blue-pixel-couple',
     label: 'Fresh Blue Pixel Couple',
@@ -218,8 +230,45 @@ export function buildThemePrompt(
     ? `  fields: [],`
     : `  fields: [\n${fieldsArray}\n  ],`;
 
-  return `Buatkan 1 file plugin tema JavaScript (.js) siap pakai untuk aplikasi "IG Memory Studio" dengan spesifikasi berikut:
+  const isFullBleed = form.artDirection === 'full-bleed-pixel-mist';
+  const isExternalRef = form.externalImageMode === true;
+  const copyFocusList = form.referenceCopyFocus?.length
+    ? form.referenceCopyFocus
+    : (['layout', 'frame', 'decor'] as ReferenceCopyFocus[]);
 
+  const focusLabelMap: Record<ReferenceCopyFocus, string> = {
+    layout: 'Tata letak, proporsi slot foto (full-bleed/kolase/grid), & sudut kemiringan komposisi pada gambar referensi',
+    frame: 'Bentuk bingkai, garis border/hairline, sudut rounded/masking, washi tape, & pembatas visual pada gambar',
+    typography: 'Posisi, hirarki, ukuran relatif, & gaya penempatan teks/judul dari gambar referensi',
+    decor: 'Elemen dekoratif, ikon, stiker, & aksen grafis pada gambar (terjemahkan ke drawCustomPixelGrid / drawPixelSprite / Konva Path/Shape agar 100% offline)',
+  };
+
+  const externalReferenceSection = isExternalRef
+    ? `\n=== MODE REFERENSI GAMBAR EKSTERNAL (GAMBAR TERLAMPIR) ===
+Saya melampirkan GAMBAR REFERENSI bersama prompt ini. Analisa gambar tersebut secara visual lalu ubah konsepnya menjadi plugin kode JavaScript tema "IG Memory Studio".
+1. ASPEK GAMBAR YANG HARUS DITERJEMAHKAN KE KONVA/THREE.JS:
+${copyFocusList.map((k) => `   - ${focusLabelMap[k]}`).join('\n')}
+2. PENYESUAIAN TONE WARNA WAJIB (OVERRIDE WARNA GAMBAR):
+   - ABAIKAN warna latar/palet asli gambar referensi jika berbeda dari tone saya.
+   - WAJIB ganti dan adaptasikan nuansa warna desain ke palet IG saya: Seam Atas "${form.seamTopColor}" → Seam Bawah "${form.seamBottomColor}" dengan gaya gradasi "${backdropMeta.label}" (\`defaultBackdropStyle: '${backdropStyle}'\`), sehingga meskipun meniru struktur gambar referensi, warna tetap menyatu mulus dengan feed Instagram saya.
+3. KESESUAIAN KONTRAK SISTEM:
+   - Semua aset/dekorasi gambar referensi HARUS dibangun murni via API Konva (\`helpers.*\`, \`drawCustomPixelGrid\`, \`window.Konva\`) tanpa URL gambar eksternal agar tetap jalan 100% offline di APK Android.
+${form.referenceImageNotes?.trim() ? `4. ARAHAN KHUSUS GAMBAR REFERENSI:\n   ${form.referenceImageNotes.trim()}\n` : ''}`
+    : '';
+
+  const compositionRule = isFullBleed
+    ? `2. COMPOSITION RULES (FULL-BLEED SEAMLESS MODE):
+   - Gambar slot foto utama penuh kanvas (\`x: 0, y: 0, width, height\`) pada layer foto TANPA kotak card opak atau polaroid yang mengecilkan foto.
+   - Tambahkan \`overlayLayer\` dengan \`listening: false\` di atas foto (agar foto tetap bisa diklik/geser) berisi: (a) gradasi kabut tipis dari \`seamTop.color\` (alpha 0.85 → 0 di ~22% tinggi atas) & \`seamBottom.color\` (alpha 0.9 → 0 di ~25% tinggi bawah), (b) garis bingkai hairline putih tipis + \`drawPixelCornerAccents\`, dan (c) elemen pixel-art di area tepi agar bagian tengah wajah/subjek tetap bersih.`
+    : isExternalRef
+      ? `2. COMPOSITION RULES (ADAPTASI REFERENSI GAMBAR):
+   - Ikuti struktur komposisi & proporsi ruang dari gambar referensi yang dilampirkan (baik gaya penuh/full-bleed maupun framing terpusat/kolase), tetap jaga kerapian agar foto utama pengguna terlihat jelas.`
+      : `2. COMPOSITION RULES:
+   - Wajib menerapkan komposisi asimetris atau rule of thirds di kanvas ${canvasDescription}.
+   - Pertahankan minimal 30–40% ruang kosong (whitespace) agar feed terlihat seperti majalah/galeri, bukan poster penuh sesak.`;
+
+  return `Buatkan 1 file plugin tema JavaScript (.js) siap pakai untuk aplikasi "IG Memory Studio" dengan spesifikasi berikut:
+${externalReferenceSection}
 === KONSEP DESAIN ===
 - Nama Tema: "${themeName}"
 - ID Tema: "${themeId}"
@@ -237,9 +286,7 @@ ${form.extraNotes ? `- Catatan Tambahan: ${form.extraNotes}` : ''}${existingThem
    - DILARANG menggunakan gradasi ungu-biru neon generik.
    - DILARANG menaruh semua elemen rata tengah simetris secara kaku.
    - DILARANG memakai drop shadow hitam pekat atau taburan bintang/stiker acak di setiap sudut.
-2. COMPOSITION RULES:
-   - Wajib menerapkan komposisi asimetris atau rule of thirds di kanvas ${canvasDescription}.
-   - Pertahankan minimal 30–40% ruang kosong (whitespace) agar feed terlihat seperti majalah/galeri, bukan poster penuh sesak.
+${compositionRule}
 3. COLOR DISCIPLINE:
    - Gunakan maksimal 2 warna dominan + 1 warna aksen tipis yang menyatu mulus dengan seamTop ("${form.seamTopColor}") dan seamBottom ("${form.seamBottomColor}"), termasuk paduan harmonis berbasis biru (seperti biru + pink muda pastel, biru + hijau toska/mint, atau biru + soft lilac).
 4. TYPOGRAPHY:
@@ -303,7 +350,10 @@ ${fieldsBlock}
   },
   renderSlide(stage, { width, height, photo, seamColor, seamTop, seamBottom, helpers }) {
     const layer = new window.Konva.Layer();
-    // Gunakan seamTop?.color ?? seamColor & seamBottom?.color ?? '${form.seamBottomColor}' agar background & gradasi slide menyatu dengan cover
+    // WAJIB SERASI DENGAN COVER BANNER:
+    // 1. Gunakan seamTop?.color ?? seamColor & seamBottom?.color ?? '${form.seamBottomColor}' pada helpers.drawRomanticBackdrop
+    // 2. Gambar ulang corner accents, border/frame utama, maskShape, washi strip, dan motif/custom pixel-art yang SAMA dengan renderBanner
+    // 3. Wajib sediakan 1 slot foto interaktif id: 'slide_photo' dan kembalikan [slotNode]
     helpers.drawRomanticBackdrop(
       layer,
       width,
@@ -312,8 +362,24 @@ ${fieldsBlock}
       seamBottom?.color ?? '${form.seamBottomColor}',
       { spotlightX: 0.5, spotlightY: 0.48 }
     );
+    helpers.drawPixelCornerAccents(layer, width, height, {
+      primaryColor: '#1D4ED8',
+      secondaryColor: '#FFFFFF',
+      inset: 42,
+      pixelSize: 7,
+    });
+    const slideNode = helpers.drawPhotoSlot(layer, {
+      id: 'slide_photo',
+      x: 118,
+      y: 168,
+      width: width - 236,
+      height: height - 356,
+      maskShape: 'arch', // sesuaikan maskShape & bingkai dengan renderBanner tema ini
+      placeholderLabel: '',
+    });
+    // Tambahkan washi strip, frame overlay, & ikon pixel/custom yang sama persis gaya renderBanner!
     stage.add(layer);
-    return [];
+    return [slideNode];
   }
 });
 \`\`\`

@@ -85,6 +85,10 @@ export function Header({
               <h1 className="font-display truncate text-sm font-semibold tracking-tight text-[var(--color-ink)] sm:text-base">
                 {activeProjectTitle || 'Tanpa Judul'}
               </h1>
+              <span className="hidden items-center gap-1 rounded-full border border-[var(--color-success)]/30 bg-[var(--color-success)]/10 px-2 py-0.5 font-mono-tech text-[9px] font-medium text-[var(--color-success)] sm:inline-flex">
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-success)]" />
+                Tersimpan
+              </span>
             </div>
           </div>
 

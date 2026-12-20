@@ -69,7 +69,9 @@ export function ThemePreviewCard({
           : 'aspect-[3240/1350]';
   const badgeLabel =
     format === 'single'
-      ? '4:5'
+      ? theme.id.startsWith('fullbleed-')
+        ? 'FULL · 4:5'
+        : '4:5'
       : format === 'grid2'
         ? `2-SLIDE · ${theme.engine}`
         : format === 'grid6'
@@ -129,12 +131,12 @@ export function ThemePreviewCard({
         </span>
       </div>
 
-      <div className="flex items-center justify-between gap-2 px-3 py-2.5">
+      <div className="flex items-center justify-between gap-2 px-2.5 py-2 sm:px-3 sm:py-2.5">
         <div className="min-w-0">
-          <p className="font-display truncate text-sm font-semibold text-[var(--color-ink)]">
+          <p className="font-display truncate text-xs font-semibold text-[var(--color-ink)] sm:text-sm">
             {theme.name}
           </p>
-          <p className="truncate font-mono-tech text-[10px] text-[var(--color-ink-3)]">
+          <p className="truncate font-mono-tech text-[9px] text-[var(--color-ink-3)] sm:text-[10px]">
             {theme.slots.length} SLOT · {theme.id}
           </p>
         </div>

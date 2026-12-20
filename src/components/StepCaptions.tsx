@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, Check, Copy } from 'lucide-react';
+import { ArrowRight, Check, Copy, Plus } from 'lucide-react';
 import type { ProjectCaptions, ProjectRecord } from '../types/studio';
 
 interface StepCaptionsProps {
@@ -18,6 +18,21 @@ const CAPTION_COLUMNS: {
   { key: 'center', order: '02', title: 'Feed Tengah', subtitle: 'Upload #2' },
   { key: 'left', order: '03', title: 'Feed Kiri', subtitle: 'Upload #3 (terakhir)' },
 ];
+
+function getQuickSnippets(): { label: string; text: string }[] {
+  const today = new Date().toLocaleDateString('id-ID', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  });
+  return [
+    { label: 'Tanggal Hari Ini', text: `📅 ${today}` },
+    { label: 'First Pict', text: '✨ First pict together' },
+    { label: '#ourmemories', text: '#ourmemories #couplediary' },
+    { label: '#bluehour', text: '#bluehour #memoryarchive' },
+    { label: '💙🤍', text: '💙🤍✨' },
+  ];
+}
 
 export function StepCaptions({ project, onChange, onNext }: StepCaptionsProps) {
   const [copiedKey, setCopiedKey] = useState<keyof ProjectCaptions | null>(null);
@@ -104,12 +119,29 @@ export function StepCaptions({ project, onChange, onNext }: StepCaptionsProps) {
               </div>
 
               <textarea
-                rows={8}
+                rows={9}
                 value={val}
                 onChange={(e) => handleCaptionChange(col.key, e.target.value)}
                 placeholder={`Tulis caption untuk ${col.title}...`}
-                className="studio-input flex-1 resize-y p-3 leading-relaxed"
+                className="studio-input min-h-[210px] flex-1 resize-y p-3.5 leading-relaxed"
               />
+
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {getQuickSnippets().map((chip) => (
+                  <button
+                    key={chip.label}
+                    type="button"
+                    onClick={() => {
+                      const sep = val.trim().length > 0 ? '\n' : '';
+                      handleCaptionChange(col.key, `${val.trimEnd()}${sep}${chip.text}`);
+                    }}
+                    className="inline-flex min-h-[28px] items-center gap-1 rounded-full border border-[var(--color-rule)] bg-[var(--color-paper-2)]/60 px-2.5 py-0.5 text-[11px] text-[var(--color-ink-2)] hover:border-[var(--color-accent)] hover:text-[var(--color-ink)] cursor-pointer"
+                  >
+                    <Plus className="h-3 w-3 text-[var(--color-accent)]" />
+                    <span>{chip.label}</span>
+                  </button>
+                ))}
+              </div>
 
               <div className="mt-2 text-right font-mono-tech text-[10px] text-[var(--color-ink-3)]">
                 {val.length} KARAKTER

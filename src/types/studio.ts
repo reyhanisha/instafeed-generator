@@ -54,8 +54,24 @@ export interface NodeOverride {
   photoOffsetX?: number;
   photoOffsetY?: number;
   maskShape?: MaskShapePreset;
+  text?: string;
   fontFamily?: string;
+  fontSize?: number;
+  fontStyle?: string;
+  fill?: string;
+  align?: 'left' | 'center' | 'right';
+  letterSpacing?: number;
+  lineHeight?: number;
+  stroke?: string;
+  strokeWidth?: number;
+  shadowColor?: string;
+  shadowBlur?: number;
+  textDecoration?: '' | 'underline' | 'line-through';
   opacity?: number;
+  brightness?: number;
+  contrast?: number;
+  saturation?: number;
+  blurRadius?: number;
 }
 
 export interface PhotoSlotDrawConfig {
@@ -111,6 +127,10 @@ export interface EditorialTextDrawConfig {
   letterSpacing?: number;
   lineHeight?: number;
   rotation?: number;
+  stroke?: string;
+  strokeWidth?: number;
+  shadowColor?: string;
+  shadowBlur?: number;
 }
 
 export interface BannerHelpers {

@@ -13,6 +13,10 @@ import {
 } from 'lucide-react';
 import { listStoredAssets, loadAllAssetImages } from '../engine/assetManager';
 import { decodeImageFromBlob, SLICE_HEIGHT, SLICE_WIDTH } from '../engine/bannerEngine';
+import {
+  computeAlignedNodePosition,
+  computeNudgedNodePosition,
+} from '../engine/canvasHelpers';
 import { BUILTIN_FONTS, listStoredFonts } from '../engine/fontManager';
 import { triggerHaptic } from '../engine/haptics';
 import { MASK_SHAPE_OPTIONS } from '../engine/maskShapes';
@@ -29,6 +33,7 @@ import type {
   ThemePlugin,
 } from '../types/studio';
 import { CanvasStageSkeleton } from './StudioSkeleton';
+import { RichNodeInspector } from './RichNodeInspector';
 
 interface SlideCanvasEditorModalProps {
   open: boolean;
@@ -268,7 +273,9 @@ export function SlideCanvasEditorModal({
   const photoSlotNodeId = 'slot:slide_photo';
   const photoOverride = slide.canvasOverrides?.[photoSlotNodeId] || {};
   const selectedOverride = selectedNodeId ? slide.canvasOverrides?.[selectedNodeId] || {} : {};
-  const selectedCustomText = (slide.placedTexts || []).find((t) => t.id === selectedNodeId);
+  const selectedCustomText = (slide.placedTexts || []).find(
+    (t) => t.id === selectedNodeId || `text:${t.id}` === selectedNodeId
+  );
   const isSelectedSticker = Boolean(selectedNodeId?.startsWith('asset:'));
   const imageAssets = storedAssets.filter((a) => a.type === 'sticker_png' || a.type === 'svg');
 
@@ -282,6 +289,12 @@ export function SlideCanvasEditorModal({
         },
       },
     });
+  };
+
+  const resetSlideNode = (nodeId: string) => {
+    const next = { ...(slide.canvasOverrides || {}) };
+    delete next[nodeId];
+    onUpdateSlide({ canvasOverrides: next });
   };
 
   const handleAddText = () => {
@@ -303,21 +316,57 @@ export function SlideCanvasEditorModal({
     onUpdateSlide({
       placedTexts: [...(slide.placedTexts || []), nextItem],
     });
-    setSelectedNodeId(id);
-    setActiveTab('teks');
+    setSelectedNodeId(`text:${id}`);
+    setActiveTab('seleksi');
   };
 
   const handleUpdateText = (id: string, patch: Partial<PlacedText>) => {
+    const nodeKey = `text:${id}`;
+    const existingOv = slide.canvasOverrides?.[nodeKey];
+    let nextOverrides = slide.canvasOverrides;
+
+    if (
+      existingOv &&
+      (patch.text !== undefined ||
+        patch.fontFamily !== undefined ||
+        patch.fontSize !== undefined ||
+        patch.fontStyle !== undefined ||
+        patch.fill !== undefined ||
+        patch.align !== undefined ||
+        patch.letterSpacing !== undefined ||
+        patch.rotation !== undefined)
+    ) {
+      const cleanedOv = { ...existingOv };
+      if (patch.text !== undefined) delete cleanedOv.text;
+      if (patch.fontFamily !== undefined) delete cleanedOv.fontFamily;
+      if (patch.fontSize !== undefined) delete cleanedOv.fontSize;
+      if (patch.fontStyle !== undefined) delete cleanedOv.fontStyle;
+      if (patch.fill !== undefined) delete cleanedOv.fill;
+      if (patch.align !== undefined) delete cleanedOv.align;
+      if (patch.letterSpacing !== undefined) delete cleanedOv.letterSpacing;
+      if (patch.rotation !== undefined) delete cleanedOv.rotation;
+      nextOverrides = {
+        ...(slide.canvasOverrides || {}),
+        [nodeKey]: cleanedOv,
+      };
+    }
+
     onUpdateSlide({
       placedTexts: (slide.placedTexts || []).map((t) => (t.id === id ? { ...t, ...patch } : t)),
+      ...(nextOverrides !== slide.canvasOverrides ? { canvasOverrides: nextOverrides } : {}),
     });
   };
 
-  const handleRemoveText = (id: string) => {
+  const handleRemoveText = (idOrNodeId: string) => {
+    const id = idOrNodeId.replace(/^text:/, '');
+    const nodeKey = `text:${id}`;
+    const nextOverrides = { ...(slide.canvasOverrides || {}) };
+    delete nextOverrides[nodeKey];
     onUpdateSlide({
       placedTexts: (slide.placedTexts || []).filter((t) => t.id !== id),
+      canvasOverrides: nextOverrides,
     });
-    if (selectedNodeId === id) setSelectedNodeId(null);
+    if (selectedNodeId === id || selectedNodeId === nodeKey) setSelectedNodeId(null);
   };
 
   const handleAddSticker = (asset: AssetRecord) => {
@@ -361,7 +410,7 @@ export function SlideCanvasEditorModal({
 
   return (
     <div
-      className="studio-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 sm:p-5"
+      className="studio-backdrop-enter fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 lg:items-center lg:p-5"
       onClick={onClose}
     >
       <div
@@ -369,8 +418,11 @@ export function SlideCanvasEditorModal({
         aria-modal="true"
         aria-label={`Edit Kanvas Slide ${slideNumber}`}
         onClick={(e) => e.stopPropagation()}
-        className="studio-modal-enter flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-rule-strong)] bg-[var(--color-paper)] shadow-2xl"
+        className="studio-drawer-enter flex h-[96dvh] w-full max-w-5xl flex-col overflow-hidden rounded-t-[20px] border border-b-0 border-[var(--color-rule-strong)] bg-[var(--color-paper)] pb-[var(--safe-bottom)] shadow-2xl lg:h-auto lg:max-h-[92vh] lg:rounded-[var(--radius-md)] lg:border-b lg:pb-0"
       >
+        <div className="flex shrink-0 justify-center bg-[var(--color-paper-2)] pt-2 pb-1 lg:hidden">
+          <span className="h-1 w-10 rounded-full bg-[var(--color-ink-3)]/40" aria-hidden="true" />
+        </div>
         {/* Modal Header */}
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-rule)] bg-[var(--color-paper-2)] px-4 py-3">
           <div>
@@ -411,12 +463,12 @@ export function SlideCanvasEditorModal({
         </header>
 
         {/* Split Editor Body */}
-        <div className="grid flex-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_340px] lg:overflow-hidden">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:grid lg:grid-cols-[minmax(0,1fr)_340px]">
           {/* Left: Interactive 4:5 Slide Stage */}
-          <div className="drafting-mat flex items-center justify-center bg-[var(--color-mat)] p-3 sm:p-5 lg:overflow-y-auto">
+          <div className="drafting-mat flex shrink-0 items-center justify-center border-b border-[var(--color-rule)] bg-[var(--color-mat)] px-3 py-2.5 sm:py-3.5 lg:overflow-y-auto lg:border-r lg:border-b-0 lg:p-5">
             <div
               ref={wrapperRef}
-              className="relative aspect-[4/5] w-full max-w-[380px] overflow-hidden border border-[var(--color-rule-strong)] bg-[var(--color-paper-2)] shadow-md"
+              className="relative aspect-[4/5] w-full max-w-[230px] overflow-hidden border border-[var(--color-rule-strong)] bg-[var(--color-paper-2)] shadow-md sm:max-w-[270px] lg:max-w-[380px]"
             >
               <div ref={stageContainerRef} className="h-full w-full" />
               {loadingStage && (
@@ -428,7 +480,7 @@ export function SlideCanvasEditorModal({
           </div>
 
           {/* Right: Slide Inspector Tabs */}
-          <aside className="flex flex-col border-t border-[var(--color-rule)] bg-[var(--color-paper)] lg:border-t-0 lg:border-l lg:overflow-hidden">
+          <aside className="flex min-h-0 flex-1 flex-col border-t border-[var(--color-rule)] bg-[var(--color-paper)] lg:border-t-0 lg:border-l lg:overflow-hidden">
             <div className="grid grid-cols-4 border-b border-[var(--color-rule)] bg-[var(--color-paper-2)]">
               {(
                 [
@@ -688,85 +740,44 @@ export function SlideCanvasEditorModal({
               )}
 
               {activeTab === 'seleksi' && (
-                <div className="space-y-3">
-                  {!selectedNodeId ? (
-                    <div className="rounded-[var(--radius-xs)] border border-dashed border-[var(--color-rule)] p-5 text-center text-xs text-[var(--color-ink-3)]">
-                      Ketuk foto, teks, atau stiker langsung di kanvas untuk mengatur rotasi atau
-                      posisi.
-                    </div>
-                  ) : (
-                    <>
-                      <div className="flex items-center justify-between gap-2 border-b border-[var(--color-rule)] pb-2">
-                        <span className="truncate font-mono-tech text-xs font-medium text-[var(--color-accent)]">
-                          {selectedNodeId}
-                        </span>
-                        {(isSelectedSticker || selectedCustomText) && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              isSelectedSticker
-                                ? handleRemoveSticker(selectedNodeId)
-                                : handleRemoveText(selectedNodeId)
-                            }
-                            className="studio-btn-ghost min-h-[28px] px-2 py-0.5 text-[11px] text-[var(--color-danger)]"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            <span>Hapus</span>
-                          </button>
-                        )}
-                      </div>
-
-                      <label className="block space-y-1 text-xs">
-                        <span className="flex justify-between text-[var(--color-ink-2)]">
-                          <span>Rotasi</span>
-                          <span className="font-mono-tech">
-                            {selectedOverride.rotation ?? selectedCustomText?.rotation ?? 0}°
-                          </span>
-                        </span>
-                        <input
-                          type="range"
-                          min={-45}
-                          max={45}
-                          step={1}
-                          value={selectedOverride.rotation ?? selectedCustomText?.rotation ?? 0}
-                          onChange={(e) => {
-                            const nextRot = Number(e.target.value);
-                            if (selectedCustomText) {
-                              handleUpdateText(selectedCustomText.id, { rotation: nextRot });
-                            } else {
-                              updateOverride(selectedNodeId, { rotation: nextRot });
-                            }
-                          }}
-                          className="w-full accent-[var(--color-accent)]"
-                        />
-                      </label>
-
-                      {!selectedCustomText && (
-                        <label className="block space-y-1 text-xs">
-                          <span className="flex justify-between text-[var(--color-ink-2)]">
-                            <span>Opasitas</span>
-                            <span className="font-mono-tech">
-                              {Math.round((selectedOverride.opacity ?? 1) * 100)}%
-                            </span>
-                          </span>
-                          <input
-                            type="range"
-                            min={0.1}
-                            max={1}
-                            step={0.05}
-                            value={selectedOverride.opacity ?? 1}
-                            onChange={(e) =>
-                              updateOverride(selectedNodeId, {
-                                opacity: Number(e.target.value),
-                              })
-                            }
-                            className="w-full accent-[var(--color-accent)]"
-                          />
-                        </label>
-                      )}
-                    </>
-                  )}
-                </div>
+                <RichNodeInspector
+                  selectedNodeId={selectedNodeId}
+                  override={selectedOverride}
+                  onUpdateOverride={(patch) => {
+                    if (selectedNodeId) updateOverride(selectedNodeId, patch);
+                  }}
+                  onResetNode={() => {
+                    if (selectedNodeId) resetSlideNode(selectedNodeId);
+                  }}
+                  customText={selectedCustomText ?? null}
+                  onUpdateCustomText={(patch) => {
+                    if (selectedCustomText) handleUpdateText(selectedCustomText.id, patch);
+                  }}
+                  onRemoveCustomText={() => {
+                    if (selectedCustomText) handleRemoveText(selectedCustomText.id);
+                  }}
+                  isSticker={isSelectedSticker}
+                  onRemoveSticker={() => {
+                    if (selectedNodeId) handleRemoveSticker(selectedNodeId);
+                  }}
+                  onAlignNode={(axis) => {
+                    if (!selectedNodeId) return;
+                    const pos = computeAlignedNodePosition(
+                      stageRef.current,
+                      selectedNodeId,
+                      SLICE_WIDTH,
+                      SLICE_HEIGHT,
+                      axis
+                    );
+                    if (pos) updateOverride(selectedNodeId, pos);
+                  }}
+                  onNudgeNode={(dx, dy) => {
+                    if (!selectedNodeId) return;
+                    const pos = computeNudgedNodePosition(stageRef.current, selectedNodeId, dx, dy);
+                    if (pos) updateOverride(selectedNodeId, pos);
+                  }}
+                  storedFonts={storedFonts}
+                />
               )}
             </div>
           </aside>

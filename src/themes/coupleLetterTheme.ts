@@ -133,26 +133,47 @@ export const coupleLetterTheme: ThemePlugin = {
       seamTop?.color ?? seamColor,
       seamBottom?.color ?? '#60A5FA',
       {
-        spotlightX: 0.5,
-        spotlightY: 0.5,
+        spotlightX: 0.45,
+        spotlightY: 0.35,
       }
     );
 
-    drawModernNoteCard(layer, 72, 108, width - 144, height - 216, 1);
+    drawPixelCornerAccents(layer, width, height, {
+      primaryColor: '#1D4ED8',
+      secondaryColor: '#FFFFFF',
+      inset: 40,
+      pixelSize: 6,
+    });
+
+    drawModernNoteCard(layer, 84, 132, width - 168, height - 300, -1.5);
 
     const node = helpers.drawPhotoSlot(layer, {
       id: 'slide_photo',
-      x: 110,
-      y: 146,
-      width: width - 220,
-      height: height - 292,
-      maskShape: 'rect',
-      cornerRadius: 20,
+      x: 118,
+      y: 166,
+      width: width - 236,
+      height: height - 368,
+      maskShape: 'arch',
       placeholderLabel: '',
     });
 
-    drawPixelSprite(layer, 'envelope', { x: 152, y: 138, pixelSize: 8, rotation: -8 });
-    drawPixelSprite(layer, 'heart', { x: width - 148, y: height - 134, pixelSize: 8, rotation: 8 });
+    drawPixelWashiStrip(layer, {
+      x: width / 2,
+      y: 136,
+      cols: 18,
+      rows: 3,
+      pixelSize: 8,
+      rotation: -1.5,
+      colorA: '#3B82F6',
+      colorB: '#FFFFFF',
+    });
+
+    drawPixelSprite(layer, 'bow', { x: width - 134, y: 154, pixelSize: 7, rotation: 8 });
+    drawPixelSprite(layer, 'envelope', { x: width - 116, y: height - 340, pixelSize: 9, rotation: -6 });
+    drawPixelSprite(layer, 'cloud', { x: 188, y: height - 118, pixelSize: 10, rotation: -3 });
+    drawPixelSprite(layer, 'heart', { x: 470, y: height - 108, pixelSize: 9, rotation: 5 });
+    drawPixelSprite(layer, 'flower', { x: 686, y: height - 122, pixelSize: 9, rotation: -8 });
+    drawPixelSprite(layer, 'sparkle', { x: width - 164, y: height - 128, pixelSize: 8, rotation: 12 });
 
     konvaStage.add(layer);
     layer.draw();

@@ -678,15 +678,18 @@ export function DriveLibraryView({ onOpenSyncTab }: DriveLibraryViewProps) {
       {/* Detail Preview & Offline Cache Modal */}
       {detailItem && (
         <div
-          className="studio-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+          className="studio-backdrop-enter fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-xs md:items-center md:p-4"
           onClick={() => {
             if (!downloading) setDetailItem(null);
           }}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="studio-modal-enter grid w-full max-w-3xl overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-rule-strong)] bg-[var(--color-paper)] shadow-2xl sm:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]"
+            className="studio-drawer-enter flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-y-auto rounded-t-[20px] border border-b-0 border-[var(--color-rule-strong)] bg-[var(--color-paper)] pb-[var(--safe-bottom)] shadow-2xl md:grid md:max-h-[90vh] md:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] md:rounded-[var(--radius-md)] md:border-b md:pb-0"
           >
+            <div className="col-span-full flex shrink-0 justify-center pt-2.5 pb-1 md:hidden">
+              <span className="h-1 w-10 rounded-full bg-[var(--color-ink-3)]/40" aria-hidden="true" />
+            </div>
             <div className="drafting-mat flex aspect-[4/5] max-h-[420px] items-center justify-center overflow-hidden border-b border-[var(--color-rule)] sm:border-r sm:border-b-0">
               {cachedUrls[detailItem.id] && detailItem.kind === 'video' ? (
                 <video

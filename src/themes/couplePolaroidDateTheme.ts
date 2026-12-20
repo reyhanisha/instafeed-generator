@@ -104,27 +104,53 @@ export const couplePolaroidDateTheme: ThemePlugin = {
   renderSlide(stage, { width, height, seamColor, seamTop, seamBottom, helpers }) {
     const konvaStage = stage as Konva.Stage;
     const layer = new Konva.Layer();
-    helpers.drawRomanticBackdrop(
+    const { accentColor } = helpers.drawRomanticBackdrop(
       layer,
       width,
       height,
       seamTop?.color ?? seamColor,
-      seamBottom?.color ?? '#60A5FA'
+      seamBottom?.color ?? '#60A5FA',
+      {
+        spotlightX: 0.5,
+        spotlightY: 0.5,
+      }
     );
+
+    drawPixelCornerAccents(layer, width, height, {
+      primaryColor: '#BFDBFE',
+      secondaryColor: '#FFFFFF',
+      inset: 42,
+      pixelSize: 7,
+    });
 
     const p = drawRomanticPolaroid(layer, helpers, {
       slotId: 'slide_photo',
-      x: 120,
-      y: 150,
-      width: width - 240,
-      height: height - 300,
-      rotation: -1.5,
-      tapeColor: '#93C5FD',
+      x: 136,
+      y: 170,
+      width: width - 272,
+      height: height - 356,
+      rotation: -2.5,
+      tapeColor: accentColor,
       placeholderLabel: '',
     });
 
-    drawPixelSprite(layer, 'heart', { x: 168, y: 170, pixelSize: 8, rotation: -10 });
-    drawPixelSprite(layer, 'sparkle', { x: width - 166, y: height - 168, pixelSize: 8, rotation: 8 });
+    drawPixelWashiStrip(layer, {
+      x: width / 2 - 12,
+      y: 162,
+      cols: 16,
+      rows: 3,
+      pixelSize: 7,
+      rotation: -3.5,
+      colorA: '#60A5FA',
+      colorB: '#FFFFFF',
+    });
+
+    drawPixelSprite(layer, 'cloud', { x: width - 146, y: 196, pixelSize: 9, rotation: 4 });
+    drawPixelSprite(layer, 'sparkle', { x: 150, y: 210, pixelSize: 8, rotation: -6 });
+    drawPixelSprite(layer, 'heart', { x: 188, y: height - 116, pixelSize: 10, rotation: -8 });
+    drawPixelSprite(layer, 'star', { x: 344, y: height - 104, pixelSize: 8, rotation: 10 });
+    drawPixelSprite(layer, 'flower', { x: width - 320, y: height - 114, pixelSize: 8, rotation: -12 });
+    drawPixelSprite(layer, 'bow', { x: width - 172, y: height - 112, pixelSize: 8, rotation: 8 });
 
     konvaStage.add(layer);
     layer.draw();

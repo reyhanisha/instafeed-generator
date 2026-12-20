@@ -40,12 +40,17 @@ import { ThemePreviewCard } from './ThemePreviewCard';
 interface ThemeManagerViewProps {
   onThemesChanged: () => void;
   onUseTheme?: (themeId: string) => void;
+  openImportSignal?: number;
 }
 
 type ViewMode = 'catalog' | 'import';
 type SourceFilter = 'all' | 'builtin' | 'custom';
 
-export function ThemeManagerView({ onThemesChanged, onUseTheme }: ThemeManagerViewProps) {
+export function ThemeManagerView({
+  onThemesChanged,
+  onUseTheme,
+  openImportSignal = 0,
+}: ThemeManagerViewProps) {
   const [themes, setThemes] = useState<ThemeRecord[]>([]);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [viewMode, setViewMode] = useState<ViewMode>('catalog');
@@ -85,6 +90,15 @@ export function ThemeManagerView({ onThemesChanged, onUseTheme }: ThemeManagerVi
   useEffect(() => {
     refresh();
   }, []);
+
+  useEffect(() => {
+    if (openImportSignal > 0) {
+      setEditingThemeName(null);
+      setErrorInfo(null);
+      setDetailThemeId(null);
+      setViewMode('import');
+    }
+  }, [openImportSignal]);
 
   const builtInCount = themes.filter((t) => t.code === '// built-in theme').length;
   const customCount = themes.length - builtInCount;
@@ -246,6 +260,55 @@ export function ThemeManagerView({ onThemesChanged, onUseTheme }: ThemeManagerVi
     });
   };
 
+  const handleBackupCustomThemes = () => {
+    const customOnly = themes.filter((t) => t.code !== '// built-in theme');
+    if (customOnly.length === 0) return;
+    const payload = JSON.stringify(
+      {
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        themes: customOnly.map((t) => ({ id: t.id, name: t.name, code: t.code })),
+      },
+      null,
+      2
+    );
+    const blob = new Blob([payload], { type: 'application/json' });
+    void saveBlobToDevice(blob, 'ig-memory-custom-themes.json', {
+      subfolder: 'Themes',
+      dialogTitle: 'Backup Tema Custom (.json)',
+    }).then((res) => {
+      setStatus(`${customOnly.length} tema custom berhasil di-backup ke ${res.savedPath}`);
+    });
+  };
+
+  const handleRestoreCustomThemes = async (file: File | undefined) => {
+    if (!file) return;
+    setStatus(null);
+    setErrorInfo(null);
+    try {
+      const raw = JSON.parse(await file.text()) as {
+        themes?: { code?: string }[];
+      };
+      const entries = Array.isArray(raw?.themes) ? raw.themes : [];
+      let imported = 0;
+      for (const entry of entries) {
+        if (typeof entry.code === 'string' && entry.code.trim()) {
+          const res = await importAndSaveCustomTheme(entry.code);
+          if (res.ok) imported += 1;
+        }
+      }
+      await refresh();
+      onThemesChanged();
+      setStatus(
+        imported > 0
+          ? `${imported} tema custom berhasil direstore dari backup JSON.`
+          : 'Tidak ada tema valid yang ditemukan di file backup.'
+      );
+    } catch {
+      setStatus('File backup JSON tidak valid atau rusak.');
+    }
+  };
+
   if (viewMode === 'import') {
     return (
       <div className="mx-auto max-w-4xl px-4 py-6 sm:px-8 sm:py-10">
@@ -315,7 +378,7 @@ export function ThemeManagerView({ onThemesChanged, onUseTheme }: ThemeManagerVi
             value={codeInput}
             onChange={(e) => setCodeInput(e.target.value)}
             placeholder={`window.ThemeRegistry.register({\n  id: 'my-theme-01',\n  name: 'My Custom Theme',\n  engine: '2d',\n  format: 'single',\n  ...\n});`}
-            className="studio-input resize-y rounded-[var(--radius-sm)] p-3 font-mono-tech text-xs leading-relaxed"
+            className="studio-input max-h-[60dvh] min-h-[260px] resize-y rounded-[var(--radius-sm)] p-3.5 font-mono-tech text-xs leading-relaxed"
           />
 
           {errorInfo && (
@@ -388,8 +451,8 @@ export function ThemeManagerView({ onThemesChanged, onUseTheme }: ThemeManagerVi
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="w-52">
+        <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-2.5">
+          <div className="w-full sm:w-52">
             <StudioSelect<'default' | BackdropGradientStyle>
               ariaLabel="Pola Gradasi Live"
               value={catalogBackdropStyle}
@@ -405,26 +468,54 @@ export function ThemeManagerView({ onThemesChanged, onUseTheme }: ThemeManagerVi
             />
           </div>
 
-          <div className="w-60">
-            <StudioSegmentedControl<SourceFilter>
-              value={filterSource}
-              onChange={setFilterSource}
-              options={[
-                { value: 'all', label: 'Semua' },
-                { value: 'builtin', label: 'Built-in' },
-                { value: 'custom', label: 'Custom' },
-              ]}
-            />
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1 sm:w-60 sm:flex-none">
+              <StudioSegmentedControl<SourceFilter>
+                value={filterSource}
+                onChange={setFilterSource}
+                options={[
+                  { value: 'all', label: 'Semua' },
+                  { value: 'builtin', label: 'Built-in' },
+                  { value: 'custom', label: 'Custom' },
+                ]}
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => openImportPage()}
+              className="studio-btn-primary shrink-0 rounded-[var(--radius-sm)]"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Import Tema</span>
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => openImportPage()}
-            className="studio-btn-primary rounded-[var(--radius-sm)]"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Import Tema</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {customCount > 0 && (
+              <button
+                type="button"
+                onClick={handleBackupCustomThemes}
+                className="studio-btn-ghost min-h-[34px] rounded-[var(--radius-sm)] px-2.5 py-1 text-xs"
+              >
+                <Download className="h-3.5 w-3.5 text-[var(--color-accent)]" />
+                <span>Backup Custom ({customCount})</span>
+              </button>
+            )}
+            <label className="studio-btn-ghost min-h-[34px] cursor-pointer rounded-[var(--radius-sm)] px-2.5 py-1 text-xs">
+              <FileUp className="h-3.5 w-3.5 text-[var(--color-accent)]" />
+              <span>Restore .json</span>
+              <input
+                type="file"
+                accept=".json,application/json"
+                className="hidden"
+                onChange={(e) => {
+                  void handleRestoreCustomThemes(e.target.files?.[0]);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+          </div>
         </div>
       </header>
 
@@ -461,14 +552,17 @@ export function ThemeManagerView({ onThemesChanged, onUseTheme }: ThemeManagerVi
           </button>
         </div>
       ) : (
-        <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-5 grid grid-cols-2 gap-3 sm:mt-6 sm:gap-5 lg:grid-cols-3">
           {filteredThemes.map((t) => {
             const isBuiltIn = t.code === '// built-in theme';
             const plugin = ThemeRegistry.get(t.id);
+            const isWide = (plugin?.format ?? 'grid3') !== 'single';
             return (
               <div
                 key={t.id}
-                className="flex flex-col justify-between overflow-hidden rounded-[var(--radius-sm)] border border-[var(--color-rule)] bg-[var(--color-paper)] transition-colors hover:border-[var(--color-rule-strong)]"
+                className={`flex flex-col justify-between overflow-hidden rounded-[var(--radius-sm)] border border-[var(--color-rule)] bg-[var(--color-paper)] transition-colors hover:border-[var(--color-rule-strong)] ${
+                  isWide ? 'col-span-2 sm:col-span-1' : ''
+                }`}
               >
                 {plugin ? (
                   <ThemePreviewCard
@@ -543,7 +637,7 @@ export function ThemeManagerView({ onThemesChanged, onUseTheme }: ThemeManagerVi
       {/* Theme Detail Lightbox Modal */}
       {detailThemeId && detailPlugin && detailFormatSpec && (
         <div
-          className="studio-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 sm:p-6"
+          className="studio-backdrop-enter fixed inset-0 z-50 flex items-end justify-center bg-black/65 p-0 md:items-center md:p-6"
           onClick={() => setDetailThemeId(null)}
         >
           <div
@@ -551,8 +645,11 @@ export function ThemeManagerView({ onThemesChanged, onUseTheme }: ThemeManagerVi
             aria-modal="true"
             aria-label={`Detail tema ${detailPlugin.name}`}
             onClick={(e) => e.stopPropagation()}
-            className="studio-modal-enter flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-[var(--radius-sm)] border border-[var(--color-rule-strong)] bg-[var(--color-paper)] shadow-2xl"
+            className="studio-drawer-enter flex max-h-[92dvh] w-full max-w-5xl flex-col overflow-hidden rounded-t-[20px] border border-b-0 border-[var(--color-rule-strong)] bg-[var(--color-paper)] pb-[var(--safe-bottom)] shadow-2xl md:max-h-[92vh] md:rounded-[var(--radius-sm)] md:border-b md:pb-0"
           >
+            <div className="flex shrink-0 justify-center bg-[var(--color-paper-2)] pt-2.5 pb-1 md:hidden">
+              <span className="h-1 w-10 rounded-full bg-[var(--color-ink-3)]/40" aria-hidden="true" />
+            </div>
             {/* Modal Header */}
             <div className="flex items-center justify-between gap-3 border-b border-[var(--color-rule)] bg-[var(--color-paper-2)]/60 px-4 py-3 sm:px-5">
               <div className="flex items-center gap-2">

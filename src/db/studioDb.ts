@@ -137,3 +137,30 @@ export async function updateProject(
 export async function deleteProject(id: number): Promise<void> {
   await studioDb.projects.delete(id);
 }
+
+export async function duplicateProject(source: ProjectRecord): Promise<ProjectRecord> {
+  const copy: Omit<ProjectRecord, 'id'> = {
+    title: `${source.title} (Copy)`,
+    themeId: source.themeId,
+    format: source.format,
+    backdropStyle: source.backdropStyle,
+    seamTopConfig: { ...source.seamTopConfig },
+    seamBottomConfig: { ...source.seamBottomConfig },
+    canvasOverrides: source.canvasOverrides ? { ...source.canvasOverrides } : {},
+    slotsMedia: source.slotsMedia ? { ...source.slotsMedia } : {},
+    texts: source.texts ? { ...source.texts } : {},
+    placedAssets: source.placedAssets ? [...source.placedAssets] : undefined,
+    placedTexts: source.placedTexts ? [...source.placedTexts] : undefined,
+    camera3d: source.camera3d ? { ...source.camera3d } : undefined,
+    slides: {
+      right: source.slides?.right ? [...source.slides.right] : [],
+      center: source.slides?.center ? [...source.slides.center] : [],
+      left: source.slides?.left ? [...source.slides.left] : [],
+    },
+    captions: { ...source.captions },
+    updatedAt: Date.now(),
+  };
+
+  const id = await studioDb.projects.add(copy as ProjectRecord);
+  return { ...copy, id };
+}

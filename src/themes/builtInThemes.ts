@@ -7,12 +7,18 @@ import { coupleLetterTheme } from './coupleLetterTheme';
 import { couplePhotoboothTheme } from './couplePhotoboothTheme';
 import { couplePolaroidDateTheme } from './couplePolaroidDateTheme';
 import { editorialWarmTheme } from './editorialWarmTheme';
+import { fullBleedArchAuraTheme } from './fullBleedArchAuraTheme';
+import { fullBleedFirstPictTheme } from './fullBleedFirstPictTheme';
+import { fullBleedPixelHorizonTheme } from './fullBleedPixelHorizonTheme';
 import { galleryPlinth3dTheme } from './galleryPlinth3dTheme';
 import { aquaArchPool3dTheme } from './aquaArchPool3dTheme';
 import { retroCrtDesk3dTheme } from './retroCrtDesk3dTheme';
 import { voxelCloudDiorama3dTheme } from './voxelCloudDiorama3dTheme';
 
 export const BUILT_IN_THEMES: ThemePlugin[] = [
+  fullBleedFirstPictTheme,
+  fullBleedPixelHorizonTheme,
+  fullBleedArchAuraTheme,
   coupleCinemaTheme,
   coupleLetterTheme,
   couplePolaroidDateTheme,

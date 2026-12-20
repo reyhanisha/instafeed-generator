@@ -8,6 +8,8 @@ import {
   Film,
   FolderArchive,
   Layers,
+  Moon,
+  Sun,
 } from 'lucide-react';
 import { renderFullResSlices } from '../engine/bannerEngine';
 import {
@@ -18,12 +20,15 @@ import {
 } from '../engine/exportService';
 import { triggerHaptic } from '../engine/haptics';
 import { renderPhotoSlideToPngBlob } from '../engine/slideRenderer';
+import { isHexDark } from '../engine/tactileProps';
+import { ThemeRegistry } from '../engine/themeRegistry';
 import type { ProjectRecord, ThemePlugin } from '../types/studio';
 import { StudioSegmentedControl } from './StudioFormControls';
 
 interface StepPreviewExportProps {
   project: ProjectRecord;
   theme: ThemePlugin;
+  allProjects?: ProjectRecord[];
 }
 
 interface PreviewThumb {
@@ -42,11 +47,20 @@ interface CarouselPreviewItem {
   posterUrl?: string;
 }
 
+interface NeighborTile {
+  key: string;
+  title: string;
+  url?: string;
+  topColor: string;
+  bottomColor: string;
+}
+
 type GridColumnsMode = 3 | 4 | 5;
 type PreviewMode = 'grid' | 'carousel';
 type FeedKey = 'right' | 'center' | 'left';
+type IgSurfaceMode = 'light' | 'dark';
 
-export function StepPreviewExport({ project, theme }: StepPreviewExportProps) {
+export function StepPreviewExport({ project, theme, allProjects = [] }: StepPreviewExportProps) {
   const totalExtraSlides =
     (project.slides?.right?.length ?? 0) +
     (project.slides?.center?.length ?? 0) +
@@ -54,8 +68,10 @@ export function StepPreviewExport({ project, theme }: StepPreviewExportProps) {
   const hasCarouselSlides = totalExtraSlides > 0 || project.format === 'grid2';
 
   const [thumbs, setThumbs] = useState<PreviewThumb[]>([]);
+  const [neighborTiles, setNeighborTiles] = useState<NeighborTile[]>([]);
   const [loadingPreview, setLoadingPreview] = useState(true);
   const [gridCols, setGridCols] = useState<GridColumnsMode>(3);
+  const [igSurface, setIgSurface] = useState<IgSurfaceMode>('light');
   const [previewMode, setPreviewMode] = useState<PreviewMode>(
     hasCarouselSlides ? 'carousel' : 'grid'
   );
@@ -115,6 +131,68 @@ export function StepPreviewExport({ project, theme }: StepPreviewExportProps) {
       }
     };
   }, [project, theme]);
+
+  // Render real saved neighboring posts for Instagram Grid Profile Simulation
+  useEffect(() => {
+    if (previewMode !== 'grid') return;
+    let cancelled = false;
+    const urlsToRevoke: string[] = [];
+
+    const others = allProjects
+      .filter((p) => p.id !== project.id)
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, 6);
+
+    if (others.length === 0) {
+      setNeighborTiles([]);
+      return;
+    }
+
+    const loadNeighbors = async () => {
+      const tiles: NeighborTile[] = [];
+      for (const other of others) {
+        if (cancelled) break;
+        const otherTheme = ThemeRegistry.get(other.themeId) ?? theme;
+        try {
+          const slices = await renderFullResSlices(otherTheme, other, { previewScale: 0.16 });
+          if (cancelled) break;
+          const ordered = slices
+            .slice()
+            .sort((a, b) => a.region.uploadOrder - b.region.uploadOrder);
+          for (const sl of ordered) {
+            const url = URL.createObjectURL(sl.blob);
+            urlsToRevoke.push(url);
+            tiles.push({
+              key: `${other.id}-${sl.region.key}`,
+              title: other.title,
+              url,
+              topColor: other.seamTopConfig.color,
+              bottomColor: other.seamBottomConfig.color,
+            });
+          }
+        } catch {
+          tiles.push({
+            key: `${other.id}-fallback`,
+            title: other.title,
+            topColor: other.seamTopConfig.color,
+            bottomColor: other.seamBottomConfig.color,
+          });
+        }
+      }
+      if (!cancelled) {
+        setNeighborTiles(tiles);
+      }
+    };
+
+    void loadNeighbors();
+
+    return () => {
+      cancelled = true;
+      for (const u of urlsToRevoke) {
+        URL.revokeObjectURL(u);
+      }
+    };
+  }, [previewMode, allProjects, project.id, theme]);
 
   // Build interactive Carousel Slides (Cover + extra photo/video slides)
   useEffect(() => {
@@ -338,8 +416,8 @@ export function StepPreviewExport({ project, theme }: StepPreviewExportProps) {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="w-64">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-2.5">
+          <div className="w-full sm:w-64">
             <StudioSegmentedControl<PreviewMode>
               value={previewMode}
               onChange={setPreviewMode}
@@ -351,30 +429,51 @@ export function StepPreviewExport({ project, theme }: StepPreviewExportProps) {
           </div>
 
           {previewMode === 'grid' && (
-            <div className="flex border border-[var(--color-rule)] bg-[var(--color-paper-2)]">
-              {(
-                [
-                  { cols: 3, label: '3 Kolom · HP' },
-                  { cols: 4, label: '4 Kolom' },
-                  { cols: 5, label: '5 Kolom · Web' },
-                ] as const
-              ).map((item) => {
-                const active = gridCols === item.cols;
-                return (
-                  <button
-                    key={item.cols}
-                    type="button"
-                    onClick={() => setGridCols(item.cols)}
-                    className={`px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[var(--color-accent)] text-[var(--color-accent-ink)]'
-                        : 'text-[var(--color-ink-2)] hover:text-[var(--color-ink)]'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex overflow-x-auto rounded-[var(--radius-xs)] border border-[var(--color-rule)] bg-[var(--color-paper-2)]">
+                {(
+                  [
+                    { cols: 3, label: '3 Kolom · HP' },
+                    { cols: 4, label: '4 Kolom' },
+                    { cols: 5, label: '5 Kolom · Web' },
+                  ] as const
+                ).map((item) => {
+                  const active = gridCols === item.cols;
+                  return (
+                    <button
+                      key={item.cols}
+                      type="button"
+                      onClick={() => setGridCols(item.cols)}
+                      className={`px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[var(--color-accent)] text-[var(--color-accent-ink)]'
+                          : 'text-[var(--color-ink-2)] hover:text-[var(--color-ink)]'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIgSurface((s) => (s === 'light' ? 'dark' : 'light'))}
+                className="studio-btn-ghost min-h-[34px] rounded-[var(--radius-xs)] px-2.5 py-1 text-xs"
+                title="Ubah latar simulasi IG Terang/Gelap"
+              >
+                {igSurface === 'dark' ? (
+                  <>
+                    <Moon className="h-3.5 w-3.5 text-[var(--color-accent)]" />
+                    <span>IG Gelap</span>
+                  </>
+                ) : (
+                  <>
+                    <Sun className="h-3.5 w-3.5 text-[var(--color-accent)]" />
+                    <span>IG Terang</span>
+                  </>
+                )}
+              </button>
             </div>
           )}
         </div>
@@ -558,16 +657,25 @@ export function StepPreviewExport({ project, theme }: StepPreviewExportProps) {
           </section>
         ) : (
           /* Proof Sheet Grid Preview */
-          <section className="drafting-mat border border-[var(--color-rule)] p-4 sm:p-6">
+          <section
+            className={`rounded-[var(--radius-sm)] border border-[var(--color-rule)] p-3 sm:p-6 ${
+              igSurface === 'dark' ? 'bg-[#0B0F19]' : 'bg-[#F8FAFC]'
+            }`}
+          >
             <div
-              className="mx-auto max-w-2xl border border-b-0 border-[var(--color-rule-strong)] py-1.5 text-center font-mono-tech text-[10px] tracking-widest text-[var(--color-ink-2)] uppercase"
-              style={{ backgroundColor: project.seamTopConfig.color }}
+              className="mx-auto max-w-2xl rounded-t-[var(--radius-xs)] border border-b-0 border-[var(--color-rule-strong)] py-1.5 text-center font-mono-tech text-[10px] tracking-widest uppercase"
+              style={{
+                backgroundColor: project.seamTopConfig.color,
+                color: isHexDark(project.seamTopConfig.color) ? '#FFFFFF' : '#0F172A',
+              }}
             >
               SEAM ATAS · {project.seamTopConfig.color}
             </div>
 
             <div
-              className="mx-auto grid max-w-2xl gap-0.5 border-x border-[var(--color-rule-strong)] bg-[var(--color-rule-strong)]"
+              className={`mx-auto grid max-w-2xl gap-0.5 border-x border-[var(--color-rule-strong)] ${
+                igSurface === 'dark' ? 'bg-[#111827]' : 'bg-[#E2E8F0]'
+              }`}
               style={{
                 gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))`,
               }}
@@ -575,12 +683,12 @@ export function StepPreviewExport({ project, theme }: StepPreviewExportProps) {
               {Array.from({ length: neighborBeforeCount }).map((_, idx) => (
                 <div
                   key={`before-${idx}`}
-                  className="flex aspect-[4/5] items-center justify-center p-2 text-center font-mono-tech text-[9px] text-white/70"
+                  className="flex aspect-[4/5] items-center justify-center border border-dashed border-white/30 p-2 text-center font-mono-tech text-[9px] text-white/80"
                   style={{
                     background: `linear-gradient(to bottom, ${project.seamTopConfig.color}, ${project.seamBottomConfig.color})`,
                   }}
                 >
-                  POST BARU
+                  SLOT BARU
                 </div>
               ))}
 
@@ -626,22 +734,45 @@ export function StepPreviewExport({ project, theme }: StepPreviewExportProps) {
                     );
                   })}
 
-              {Array.from({ length: neighborAfterCount }).map((_, idx) => (
-                <div
-                  key={`after-${idx}`}
-                  className="flex aspect-[4/5] items-center justify-center p-2 text-center font-mono-tech text-[9px] text-white/70"
-                  style={{
-                    background: `linear-gradient(to bottom, ${project.seamTopConfig.color}, ${project.seamBottomConfig.color})`,
-                  }}
-                >
-                  POST LAMA
-                </div>
-              ))}
+              {Array.from({ length: neighborAfterCount }).map((_, idx) => {
+                const realNeighbor = neighborTiles[idx];
+                if (realNeighbor?.url) {
+                  return (
+                    <div
+                      key={realNeighbor.key}
+                      title={`Postingan sebelumnya: ${realNeighbor.title}`}
+                      className="relative aspect-[4/5] overflow-hidden bg-[var(--color-paper-2)]"
+                    >
+                      <img
+                        src={realNeighbor.url}
+                        alt={realNeighbor.title}
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                  );
+                }
+                return (
+                  <div
+                    key={`after-${idx}`}
+                    className="flex aspect-[4/5] items-center justify-center p-2 text-center font-mono-tech text-[9px] text-white/80"
+                    style={{
+                      background: `linear-gradient(to bottom, ${
+                        realNeighbor?.topColor ?? project.seamTopConfig.color
+                      }, ${realNeighbor?.bottomColor ?? project.seamBottomConfig.color})`,
+                    }}
+                  >
+                    {realNeighbor ? realNeighbor.title : 'POST LAMA'}
+                  </div>
+                );
+              })}
             </div>
 
             <div
-              className="mx-auto max-w-2xl border border-t-0 border-[var(--color-rule-strong)] py-1.5 text-center font-mono-tech text-[10px] tracking-widest text-[var(--color-ink-2)] uppercase"
-              style={{ backgroundColor: project.seamBottomConfig.color }}
+              className="mx-auto max-w-2xl rounded-b-[var(--radius-xs)] border border-t-0 border-[var(--color-rule-strong)] py-1.5 text-center font-mono-tech text-[10px] tracking-widest uppercase"
+              style={{
+                backgroundColor: project.seamBottomConfig.color,
+                color: isHexDark(project.seamBottomConfig.color) ? '#FFFFFF' : '#0F172A',
+              }}
             >
               SEAM BAWAH · {project.seamBottomConfig.color}
             </div>

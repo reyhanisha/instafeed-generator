@@ -227,18 +227,34 @@ h4 {
 
 .studio-input {
   width: 100%;
-  min-height: 40px;
-  padding: 0.5rem 0.78rem;
+  min-height: 44px;
+  padding: 0.625rem 0.85rem;
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-rule);
   background-color: var(--color-paper-2);
   color: var(--color-ink);
   font-family: var(--font-body);
-  font-size: 0.8125rem;
+  font-size: 1rem;
+  line-height: 1.45;
   transition:
     border-color var(--dur-short) var(--ease-out),
     background-color var(--dur-short) var(--ease-out),
     box-shadow var(--dur-short) var(--ease-out);
+}
+
+@media (min-width: 768px) {
+  .studio-input {
+    min-height: 40px;
+    padding: 0.5rem 0.78rem;
+    font-size: 0.875rem;
+  }
+}
+
+textarea.studio-input {
+  min-height: 112px;
+  padding: 0.75rem 0.9rem;
+  line-height: 1.55;
+  field-sizing: content;
 }
 
 .studio-input::placeholder {
@@ -299,16 +315,14 @@ h4 {
 @keyframes studio-view-enter {
   from {
     opacity: 0;
-    transform: translateY(10px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
 .studio-view-enter {
-  animation: studio-view-enter 240ms var(--ease-out) both;
+  animation: studio-view-enter 200ms var(--ease-out) both;
 }
 
 @keyframes studio-backdrop-enter {
@@ -337,6 +351,27 @@ h4 {
 
 .studio-modal-enter {
   animation: studio-modal-enter 240ms var(--ease-out) both;
+}
+
+@keyframes studio-drawer-enter {
+  from {
+    opacity: 0.7;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.studio-drawer-enter {
+  animation: studio-drawer-enter 260ms var(--ease-out) both;
+}
+
+@media (min-width: 768px) {
+  .studio-drawer-enter {
+    animation: studio-modal-enter 240ms var(--ease-out) both;
+  }
 }
 
 @keyframes studio-toast-up {

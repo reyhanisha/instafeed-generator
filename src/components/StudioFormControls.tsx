@@ -12,6 +12,7 @@ interface StudioSelectProps<T extends string> {
   options: StudioSelectOption<T>[];
   onChange: (value: T) => void;
   ariaLabel?: string;
+  direction?: 'down' | 'up';
 }
 
 export function StudioSelect<T extends string>({
@@ -19,6 +20,7 @@ export function StudioSelect<T extends string>({
   options,
   onChange,
   ariaLabel,
+  direction = 'down',
 }: StudioSelectProps<T>) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -70,7 +72,9 @@ export function StudioSelect<T extends string>({
         <div
           role="listbox"
           aria-label={ariaLabel}
-          className="absolute z-30 mt-1.5 max-h-64 w-full overflow-y-auto rounded-[var(--radius-sm)] border border-[var(--color-rule-strong)] bg-[var(--color-paper)] p-1 shadow-lg"
+          className={`absolute z-30 max-h-64 w-full overflow-y-auto rounded-[var(--radius-sm)] border border-[var(--color-rule-strong)] bg-[var(--color-paper)] p-1 shadow-lg ${
+            direction === 'up' ? 'bottom-full mb-1.5' : 'mt-1.5'
+          }`}
         >
           {options.map((opt) => {
             const active = opt.value === value;

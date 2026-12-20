@@ -1,7 +1,99 @@
-import { useState } from 'react';
-import { ArrowUpRight, Plus, Sparkles, Trash2 } from 'lucide-react';
-import { getFormatSpec } from '../engine/bannerEngine';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, Copy, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { getFormatSpec, renderFullResSlices } from '../engine/bannerEngine';
 import type { ProjectRecord, ThemePlugin } from '../types/studio';
+
+function ProjectCoverThumb({
+  project,
+  theme,
+  aspectClass,
+}: {
+  project: ProjectRecord;
+  theme?: ThemePlugin;
+  aspectClass: string;
+}) {
+  const [sliceUrls, setSliceUrls] = useState<string[]>([]);
+  const [inView, setInView] = useState(false);
+  const hostRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setInView(true);
+      return;
+    }
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setInView(true);
+          obs.disconnect();
+        }
+      },
+      { rootMargin: '140px' }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!inView || !theme || theme.engine === '3d') return;
+    let cancelled = false;
+    const urls: string[] = [];
+
+    renderFullResSlices(theme, project, { previewScale: 0.14 })
+      .then((slices) => {
+        if (cancelled) return;
+        const ordered = slices
+          .slice()
+          .sort((a, b) => a.region.uploadOrder - b.region.uploadOrder);
+        for (const sl of ordered) {
+          urls.push(URL.createObjectURL(sl.blob));
+        }
+        setSliceUrls(urls);
+      })
+      .catch(() => {
+        // Keep gradient fallback
+      });
+
+    return () => {
+      cancelled = true;
+      for (const u of urls) URL.revokeObjectURL(u);
+    };
+  }, [inView, project, theme]);
+
+  const format = project.format ?? theme?.format ?? 'grid3';
+
+  return (
+    <div ref={hostRef} className={`relative w-full overflow-hidden ${aspectClass}`}>
+      {sliceUrls.length > 0 ? (
+        format === 'single' ? (
+          <img
+            src={sliceUrls[0]}
+            alt={project.title}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <div
+            className="grid h-full w-full gap-0.5 bg-black/15"
+            style={{
+              gridTemplateColumns:
+                format === 'grid2' ? 'repeat(2, minmax(0, 1fr))' : 'repeat(3, minmax(0, 1fr))',
+            }}
+          >
+            {sliceUrls.map((url, idx) => (
+              <img
+                key={idx}
+                src={url}
+                alt={`${project.title} #${idx + 1}`}
+                className="h-full w-full object-cover"
+              />
+            ))}
+          </div>
+        )
+      ) : null}
+    </div>
+  );
+}
 
 interface ProjectListProps {
   projects: ProjectRecord[];
@@ -9,6 +101,7 @@ interface ProjectListProps {
   onCreateProject: (title: string) => void;
   onOpenProject: (project: ProjectRecord) => void;
   onDeleteProject: (id: number) => void;
+  onDuplicateProject?: (project: ProjectRecord) => void;
 }
 
 export function ProjectList({
@@ -17,6 +110,7 @@ export function ProjectList({
   onCreateProject,
   onOpenProject,
   onDeleteProject,
+  onDuplicateProject,
 }: ProjectListProps) {
   const [newTitle, setNewTitle] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
@@ -115,29 +209,17 @@ export function ProjectList({
                       </span>
                     </div>
 
-                    {/* Proportional Tone Preview */}
+                    {/* Proportional Live Cover / Tone Preview */}
                     <button
                       type="button"
                       onClick={() => onOpenProject(proj)}
-                      className={`group relative mt-3 block w-full overflow-hidden rounded-[var(--radius-sm)] border border-[var(--color-rule-strong)] text-left cursor-pointer ${aspectClass}`}
+                      className="group relative mt-3 block w-full overflow-hidden rounded-[var(--radius-sm)] border border-[var(--color-rule-strong)] text-left cursor-pointer"
                       style={{
                         background: `linear-gradient(135deg, ${proj.seamTopConfig.color} 0%, ${proj.seamBottomConfig.color} 100%)`,
                       }}
                     >
-                      {formatSpec.format === 'grid2' && (
-                        <span className="absolute top-0 bottom-0 left-1/2 w-px border-l border-dashed border-white/40" />
-                      )}
-                      {(formatSpec.format === 'grid3' || formatSpec.format === 'grid6') && (
-                        <>
-                          <span className="absolute top-0 bottom-0 left-1/3 w-px border-l border-dashed border-white/40" />
-                          <span className="absolute top-0 bottom-0 left-2/3 w-px border-l border-dashed border-white/40" />
-                        </>
-                      )}
-                      {formatSpec.format === 'grid6' && (
-                        <span className="absolute top-1/2 right-0 left-0 h-px border-t border-dashed border-white/40" />
-                      )}
-
-                      <span className="absolute bottom-2 left-2 rounded-[var(--radius-xs)] bg-black/45 px-2 py-0.5 font-mono-tech text-[9px] tracking-wider text-white uppercase backdrop-blur-xs">
+                      <ProjectCoverThumb project={proj} theme={theme} aspectClass={aspectClass} />
+                      <span className="absolute bottom-2 left-2 rounded-[var(--radius-xs)] bg-black/55 px-2 py-0.5 font-mono-tech text-[9px] tracking-wider text-white uppercase backdrop-blur-xs">
                         {theme?.name ?? proj.themeId}
                       </span>
                     </button>
@@ -177,6 +259,18 @@ export function ProjectList({
                       <span>Buka Editor</span>
                       <ArrowUpRight className="h-3.5 w-3.5 text-[var(--color-accent)]" />
                     </button>
+
+                    {onDuplicateProject && (
+                      <button
+                        type="button"
+                        onClick={() => onDuplicateProject(proj)}
+                        aria-label={`Duplikat proyek ${proj.title}`}
+                        title="Duplikat proyek"
+                        className="studio-btn-ghost px-2.5 text-[var(--color-ink-2)] hover:text-[var(--color-accent)]"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                      </button>
+                    )}
 
                     {proj.id !== undefined &&
                       (confirmDeleteId === proj.id ? (

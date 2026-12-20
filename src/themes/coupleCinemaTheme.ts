@@ -144,7 +144,7 @@ export const coupleCinemaTheme: ThemePlugin = {
   renderSlide(stage, { width, height, seamColor, seamTop, seamBottom, helpers }) {
     const konvaStage = stage as Konva.Stage;
     const layer = new Konva.Layer();
-    helpers.drawRomanticBackdrop(
+    const { isDark } = helpers.drawRomanticBackdrop(
       layer,
       width,
       height,
@@ -152,30 +152,59 @@ export const coupleCinemaTheme: ThemePlugin = {
       seamBottom?.color ?? '#2563EB',
       {
         spotlightX: 0.5,
-        spotlightY: 0.48,
+        spotlightY: 0.42,
       }
     );
 
     drawPixelCornerAccents(layer, width, height, {
-      primaryColor: '#93C5FD',
+      primaryColor: isDark ? '#60A5FA' : '#1D4ED8',
       secondaryColor: '#FFFFFF',
-      inset: 38,
-      pixelSize: 6,
+      inset: 44,
+      pixelSize: 7,
     });
+
+    // Cinema viewfinder border matching cover banner
+    layer.add(
+      new Konva.Rect({
+        x: 92,
+        y: 142,
+        width: width - 184,
+        height: height - 320,
+        cornerRadius: 24,
+        stroke: isDark ? 'rgba(191, 219, 254, 0.35)' : 'rgba(30, 58, 138, 0.25)',
+        strokeWidth: 3,
+        listening: false,
+      })
+    );
 
     const node = helpers.drawPhotoSlot(layer, {
       id: 'slide_photo',
-      x: 84,
-      y: 120,
-      width: width - 168,
-      height: height - 240,
+      x: 118,
+      y: 170,
+      width: width - 236,
+      height: height - 376,
       maskShape: 'rect',
-      cornerRadius: 22,
+      cornerRadius: 18,
       placeholderLabel: '',
     });
 
-    drawPixelSprite(layer, 'heart', { x: 126, y: 116, pixelSize: 7, rotation: -8 });
-    drawPixelSprite(layer, 'sparkle', { x: width - 122, y: height - 118, pixelSize: 7, rotation: 8 });
+    drawPixelWashiStrip(layer, {
+      x: width / 2,
+      y: 148,
+      cols: 20,
+      rows: 3,
+      pixelSize: 8,
+      rotation: -1.5,
+      colorA: '#60A5FA',
+      colorB: '#EFF6FF',
+    });
+
+    drawPixelSprite(layer, 'camera', { x: 158, y: 132, pixelSize: 8, rotation: -8 });
+    drawPixelSprite(layer, 'sparkle', { x: width - 148, y: 176, pixelSize: 7, rotation: 6 });
+
+    drawPixelSprite(layer, 'cloud', { x: 182, y: height - 110, pixelSize: 9, rotation: -3 });
+    drawPixelSprite(layer, 'heart', { x: width / 2, y: height - 112, pixelSize: 9, rotation: 6 });
+    drawPixelSprite(layer, 'sparkle', { x: width - 178, y: height - 110, pixelSize: 8, rotation: 8 });
 
     konvaStage.add(layer);
     layer.draw();

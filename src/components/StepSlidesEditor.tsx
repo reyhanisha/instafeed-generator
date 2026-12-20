@@ -11,7 +11,7 @@ import {
   Trash2,
   Video,
 } from 'lucide-react';
-import { captureVideoFrameAsPng } from '../engine/slideRenderer';
+import { captureVideoFrameAsPng, renderPhotoSlideToPngBlob } from '../engine/slideRenderer';
 import type { ProjectRecord, ProjectSlides, SlideItem, ThemePlugin } from '../types/studio';
 import { DriveMediaPickerModal } from './DriveMediaPickerModal';
 import { SlideCanvasEditorModal } from './SlideCanvasEditorModal';
@@ -39,6 +39,7 @@ export function StepSlidesEditor({
 }: StepSlidesEditorProps) {
   const [activeFeed, setActiveFeed] = useState<FeedKey>('right');
   const [mediaUrls, setMediaUrls] = useState<Record<string, string>>({});
+  const [themedThumbUrls, setThemedThumbUrls] = useState<Record<string, string>>({});
   const [coverUrls, setCoverUrls] = useState<Record<string, string>>({});
   const [drivePickerOpen, setDrivePickerOpen] = useState(false);
   const [editingSlideId, setEditingSlideId] = useState<string | null>(null);
@@ -67,6 +68,62 @@ export function StepSlidesEditor({
       for (const u of Object.values(nextCovers)) URL.revokeObjectURL(u);
     };
   }, [currentFeed, currentSlides]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const createdUrls: string[] = [];
+
+    const buildThumbs = async () => {
+      const next: Record<string, string> = {};
+      for (const slide of currentSlides) {
+        if (cancelled) break;
+        if (slide.kind !== 'photo') continue;
+        const hasEdits =
+          Boolean(slide.placedTexts?.length) ||
+          Boolean(slide.placedAssets?.length) ||
+          Boolean(slide.canvasOverrides && Object.keys(slide.canvasOverrides).length > 0);
+        if (slide.styleMode === 'original' && !hasEdits) continue;
+
+        try {
+          const blob = await renderPhotoSlideToPngBlob(
+            slide,
+            theme,
+            project.seamBottomConfig.color,
+            {
+              seamTop: project.seamTopConfig,
+              seamBottom: project.seamBottomConfig,
+              backdropStyle: project.backdropStyle,
+              previewScale: 0.25,
+            }
+          );
+          if (cancelled) break;
+          const url = URL.createObjectURL(blob);
+          createdUrls.push(url);
+          next[slide.id] = url;
+          setThemedThumbUrls((prev) => ({ ...prev, [slide.id]: url }));
+        } catch {
+          // Fall back to raw mediaUrl thumbnail
+        }
+      }
+      if (!cancelled) {
+        setThemedThumbUrls(next);
+      }
+    };
+
+    void buildThumbs();
+
+    return () => {
+      cancelled = true;
+      for (const u of createdUrls) URL.revokeObjectURL(u);
+    };
+  }, [
+    currentFeed,
+    currentSlides,
+    theme,
+    project.seamTopConfig,
+    project.seamBottomConfig,
+    project.backdropStyle,
+  ]);
 
   const updateFeedSlides = (nextList: SlideItem[]) => {
     onChange({
@@ -269,9 +326,9 @@ export function StepSlidesEditor({
 
                 <div className="mt-3 aspect-[4/5] overflow-hidden border border-[var(--color-rule-strong)] bg-[var(--color-mat)]">
                   {slide.kind === 'photo' ? (
-                    mediaUrl && (
+                    (themedThumbUrls[slide.id] || mediaUrl) && (
                       <img
-                        src={mediaUrl}
+                        src={themedThumbUrls[slide.id] || mediaUrl}
                         alt={slide.fileName || `Slide ${slideNumber}`}
                         className="h-full w-full object-cover"
                       />

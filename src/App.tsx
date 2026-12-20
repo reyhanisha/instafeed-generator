@@ -19,6 +19,7 @@ import { ThemeManagerView } from './components/ThemeManagerView';
 import {
   createProject,
   deleteProject,
+  duplicateProject,
   listProjects,
   pruneRemovedBuiltInThemeRecords,
   syncBuiltInThemeRecord,
@@ -52,6 +53,7 @@ export function App() {
   const lastBackPressRef = useRef<number>(0);
   const backHandlerRef = useRef<() => void>(() => {});
   const [, setThemeVersion] = useState(0);
+  const [openImportSignal, setOpenImportSignal] = useState(0);
 
   const themes = ThemeRegistry.getAll();
 
@@ -173,6 +175,12 @@ export function App() {
     await refreshProjects();
   };
 
+  const handleDuplicateProject = async (project: ProjectRecord) => {
+    triggerHaptic('selection');
+    await duplicateProject(project);
+    await refreshProjects();
+  };
+
   const handlePatchActiveProject = async (patch: Partial<ProjectRecord>) => {
     if (!activeProject || activeProject.id === undefined) return;
     const updated: ProjectRecord = {
@@ -218,15 +226,24 @@ export function App() {
               onCreateProject={handleCreateProject}
               onOpenProject={handleOpenProject}
               onDeleteProject={handleDeleteProject}
+              onDuplicateProject={handleDuplicateProject}
             />
           )}
           {activeTab === 'themes' && (
             <ThemeManagerView
               onThemesChanged={() => setThemeVersion((v) => v + 1)}
               onUseTheme={handleCreateProjectWithTheme}
+              openImportSignal={openImportSignal}
             />
           )}
-          {activeTab === 'prompts' && <PromptBuilderView />}
+          {activeTab === 'prompts' && (
+            <PromptBuilderView
+              onOpenImportTheme={() => {
+                setActiveTab('themes');
+                setOpenImportSignal((n) => n + 1);
+              }}
+            />
+          )}
           {activeTab === 'drive' && (
             <DriveLibraryView onOpenSyncTab={() => setActiveTab('sync')} />
           )}
@@ -278,7 +295,11 @@ export function App() {
             )}
 
             {currentStep === 5 && (
-              <StepPreviewExport project={activeProject} theme={activeTheme} />
+              <StepPreviewExport
+                project={activeProject}
+                theme={activeTheme}
+                allProjects={projects}
+              />
             )}
           </main>
         </>

@@ -18,10 +18,13 @@ describe('Fase 2: Masking, Font Manager, Asset Library & Built-in Themes', () =>
     ThemeRegistry.clear();
   });
 
-  it('registers all 11 built-in themes with valid slots, fields, and 2D renderSlide support', () => {
+  it('registers all 14 built-in themes with valid slots, fields, and 2D renderSlide support', () => {
     registerBuiltInThemes();
     const all = ThemeRegistry.getAll();
     expect(all.map((t) => t.id)).toEqual([
+      'fullbleed-first-pict-01',
+      'fullbleed-pixel-horizon-01',
+      'fullbleed-arch-aura-01',
       'couple-cinema-01',
       'couple-letter-01',
       'couple-polaroid-01',

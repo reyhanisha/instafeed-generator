@@ -140,25 +140,51 @@ export const editorialWarmTheme: ThemePlugin = {
     const bgLayer = new Konva.Layer({ name: 'background' });
     const contentLayer = new Konva.Layer({ name: 'content' });
 
-    helpers.drawRomanticBackdrop(
+    const { isDark, inkColor } = helpers.drawRomanticBackdrop(
       bgLayer,
       width,
       height,
       seamTop?.color ?? seamColor ?? '#93C5FD',
       seamBottom?.color ?? '#E8F3FF'
     );
+
+    const titleNode = helpers.drawEditorialText(contentLayer, {
+      id: 'slide_title',
+      text: 'Warm & Bright',
+      x: 80,
+      y: 96,
+      width: width - 160,
+      fontSize: 66,
+      fontFamily: '"Fraunces", Georgia, serif',
+      fontStyle: 'bold',
+      fill: inkColor,
+      align: 'center',
+    });
+
     const card = drawSoftPhotoCard(contentLayer, helpers, {
       slotId: 'slide_photo',
-      x: 90,
-      y: 130,
-      width: width - 180,
-      height: height - 260,
-      cornerRadius: 32,
+      x: 165,
+      y: 250,
+      width: 750,
+      height: 830,
+      cornerRadius: 34,
       chinLabel: 'warm memory',
+      placeholderLabel: 'SLIDE FOTO',
     });
+
+    drawHandDoodle(contentLayer, 'daisy', 860, 210, 1.0, '#F59E0B');
+    drawJoyfulTileFooter(
+      contentLayer,
+      0,
+      width,
+      height,
+      'Cerita kecil di hari cerah yang selalu bikin tersenyum.',
+      '20 Des 2026',
+      isDark
+    );
 
     stage.add(bgLayer);
     stage.add(contentLayer);
-    return [card];
+    return [card, titleNode];
   },
 };

@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   Columns2,
   Copy,
   Grid3x3,
   History,
+  ImagePlus,
   Layers,
   LayoutGrid,
   Plus,
@@ -12,6 +15,7 @@ import {
   Sparkles,
   Trash2,
   Wand2,
+  X,
 } from 'lucide-react';
 import { listStoredAssets } from '../engine/assetManager';
 import { getFormatSpec } from '../engine/bannerEngine';
@@ -28,6 +32,7 @@ import {
   type ExistingThemeSummary,
   type PromptFormData,
   type PromptTextFieldSpec,
+  type ReferenceCopyFocus,
 } from '../engine/promptBuilder';
 import {
   BACKDROP_GRADIENT_STYLES,
@@ -49,38 +54,118 @@ import {
 import { PromptHistorySkeleton } from './StudioSkeleton';
 
 const DEFAULT_FORM: PromptFormData = {
-  themeName: 'Blue Pixel Memory',
-  themeId: 'blue-pixel-memory-01',
+  themeName: 'First Pict Mist',
+  themeId: 'first-pict-mist-01',
   format: 'single',
   engine: '2d',
-  artDirection: 'fresh-blue-pixel-couple',
-  seamTopColor: '#1D5BFF',
-  seamBottomColor: '#60A5FA',
+  artDirection: 'full-bleed-pixel-mist',
+  seamTopColor: '#29487D',
+  seamBottomColor: '#2563EB',
   backdropStyle: 'vertical-smooth',
-  slotCount: 2,
+  slotCount: 1,
   slotStyleNotes:
-    '1 foto utama bentuk arch/scallop + 1 foto kecil bentuk stamp/polaroid dengan komposisi baru, dihias pixel-art lucu custom.',
-  noTextMode: true,
-  textFields: [],
+    'Foto 100% penuh kanvas (full-bleed) dengan kabut warna seam di atas/bawah, bingkai hairline tipis, & pixel-art lucu di tepi.',
+  noTextMode: false,
+  textFields: [{ id: 'title', label: 'Judul Pojok Atas', defaultValue: 'First pict' }],
   includeExistingThemes: true,
   selectedAssetIds: [],
   selectedFonts: [],
   extraNotes: '',
+  externalImageMode: false,
+  referenceCopyFocus: ['layout', 'frame', 'decor'],
+  referenceImageNotes: '',
 };
 
+const REFERENCE_COPY_OPTIONS: { id: ReferenceCopyFocus; label: string }[] = [
+  { id: 'layout', label: 'Susunan Foto' },
+  { id: 'frame', label: 'Bingkai & Border' },
+  { id: 'typography', label: 'Gaya Teks/Judul' },
+  { id: 'decor', label: 'Hiasan & Ikon' },
+];
+
+const QUICK_STARTER_MODES: {
+  id: string;
+  label: string;
+  desc: string;
+  patch: Partial<PromptFormData>;
+}[] = [
+  {
+    id: 'fullbleed-title',
+    label: 'Full-Bleed + Judul',
+    desc: 'Foto penuh + mist atas/bawah + judul pojok',
+    patch: {
+      artDirection: 'full-bleed-pixel-mist',
+      slotCount: 1,
+      noTextMode: false,
+      textFields: [{ id: 'title', label: 'Judul Pojok Atas', defaultValue: 'First pict' }],
+      slotStyleNotes:
+        'Foto 100% penuh kanvas (full-bleed) dengan kabut warna seam di atas/bawah, bingkai hairline tipis, & pixel-art lucu di tepi.',
+    },
+  },
+  {
+    id: 'fullbleed-clean',
+    label: 'Full-Bleed Polos',
+    desc: 'Foto penuh tanpa tulisan, hiasan pixel tepi',
+    patch: {
+      artDirection: 'full-bleed-pixel-mist',
+      slotCount: 1,
+      noTextMode: true,
+      textFields: [],
+      slotStyleNotes:
+        'Foto 100% penuh kanvas tanpa teks, tepi atas/bawah memudar ke warna seam, garis viewfinder tipis, & stiker pixel lucu di pojok.',
+    },
+  },
+  {
+    id: 'collage-blue',
+    label: 'Kolase Pixel Biru',
+    desc: '2 foto polaroid/arch dengan ruang napas biru',
+    patch: {
+      externalImageMode: false,
+      artDirection: 'fresh-blue-pixel-couple',
+      slotCount: 2,
+      noTextMode: true,
+      textFields: [],
+      slotStyleNotes:
+        '1 foto utama bentuk arch + 1 foto kecil bentuk polaroid/stamp miring dengan pixel washi & ikon custom lucu.',
+    },
+  },
+  {
+    id: 'external-ref',
+    label: 'Tiru Gambar Luar',
+    desc: 'Pakai konsep gambar referensi + tone kamu',
+    patch: {
+      externalImageMode: true,
+      artDirection: 'full-bleed-pixel-mist',
+      slotCount: 1,
+      referenceCopyFocus: ['layout', 'frame', 'typography', 'decor'],
+      slotStyleNotes:
+        'Adaptasikan komposisi & elemen visual dari gambar referensi terlampir, tetapi ubah warnanya mengikuti Seam Atas & Bawah pilihan saya.',
+    },
+  },
+];
+
 const QUICK_STYLE_CHIPS: { label: string; snippet: string }[] = [
+  { label: 'Full-Bleed Penuh', snippet: 'foto full-bleed penuh kanvas tanpa card' },
+  { label: 'Border Hairline', snippet: 'bingkai garis hairline putih tipis' },
+  { label: 'Kabut Seam Halus', snippet: 'kabut gradasi halus tepi atas & bawah sesuai seam' },
   { label: 'Arch', snippet: 'mask arch' },
-  { label: 'Scallop', snippet: 'mask scallop' },
   { label: 'Polaroid', snippet: 'frame polaroid miring' },
+  { label: 'Scallop', snippet: 'mask scallop' },
   { label: 'Stamp', snippet: 'mask stamp prangko' },
-  { label: 'Wave', snippet: 'mask wave bergelombang' },
-  { label: 'Torn Paper', snippet: 'tepi sobekan kertas (torn)' },
-  { label: 'Photobooth', snippet: 'strip photobooth 3 pose' },
   { label: 'Pixel Custom', snippet: 'ikon pixel-art custom via drawCustomPixelGrid' },
 ];
 
-export function PromptBuilderView() {
+type MobilePromptTab = 'form' | 'output' | 'history';
+
+interface PromptBuilderViewProps {
+  onOpenImportTheme?: () => void;
+}
+
+export function PromptBuilderView({ onOpenImportTheme }: PromptBuilderViewProps) {
   const [form, setForm] = useState<PromptFormData>(DEFAULT_FORM);
+  const [mobileTab, setMobileTab] = useState<MobilePromptTab>('form');
+  const [showTechnicalId, setShowTechnicalId] = useState(false);
+  const [referencePreviewUrl, setReferencePreviewUrl] = useState<string>('');
   const [generatedPrompt, setGeneratedPrompt] = useState('');
   const [editingHistoryId, setEditingHistoryId] = useState<number | undefined>(undefined);
   const [history, setHistory] = useState<PromptHistoryRecord[]>([]);
@@ -130,6 +215,27 @@ export function PromptBuilderView() {
     };
   }, [assets]);
 
+  useEffect(() => {
+    return () => {
+      if (referencePreviewUrl) URL.revokeObjectURL(referencePreviewUrl);
+    };
+  }, [referencePreviewUrl]);
+
+  const handlePickReferenceImage = (file: File | undefined) => {
+    if (!file) return;
+    if (referencePreviewUrl) URL.revokeObjectURL(referencePreviewUrl);
+    setReferencePreviewUrl(URL.createObjectURL(file));
+    setForm((prev) => ({ ...prev, externalImageMode: true }));
+  };
+
+  const toggleCopyFocus = (focus: ReferenceCopyFocus) => {
+    const current = form.referenceCopyFocus ?? ['layout', 'frame', 'decor'];
+    const next = current.includes(focus)
+      ? current.filter((item) => item !== focus)
+      : [...current, focus];
+    setForm({ ...form, referenceCopyFocus: next });
+  };
+
   const currentThemeId = sanitizeThemeId(form.themeId || form.themeName);
   const isDuplicateId = existingThemes.some((t) => t.id === currentThemeId);
 
@@ -162,6 +268,7 @@ export function PromptBuilderView() {
     setGeneratedPrompt(prompt);
     const savedId = await savePromptHistory(form, prompt, editingHistoryId);
     setEditingHistoryId(savedId);
+    setMobileTab('output');
     await refreshData();
   };
 
@@ -185,18 +292,26 @@ export function PromptBuilderView() {
   };
 
   const addTextField = () => {
+    const nextNum = form.textFields.length + 1;
     setForm({
       ...form,
       noTextMode: false,
       textFields: [
         ...form.textFields,
-        { id: `note_${form.textFields.length + 1}`, label: 'Catatan', defaultValue: '' },
+        { id: `note_${nextNum}`, label: `Teks ${nextNum}`, defaultValue: '' },
       ],
     });
   };
 
   const updateTextField = (index: number, patch: Partial<PromptTextFieldSpec>) => {
-    const next = form.textFields.map((item, i) => (i === index ? { ...item, ...patch } : item));
+    const next = form.textFields.map((item, i) => {
+      if (i !== index) return item;
+      const merged = { ...item, ...patch };
+      if (typeof patch.label === 'string' && patch.id === undefined && !item.id.startsWith('title')) {
+        merged.id = sanitizeThemeId(patch.label).replace(/-/g, '_');
+      }
+      return merged;
+    });
     setForm({ ...form, textFields: next });
   };
 
@@ -219,6 +334,7 @@ export function PromptBuilderView() {
     });
     setGeneratedPrompt(rec.generatedPrompt);
     setEditingHistoryId(asDuplicate ? undefined : rec.id);
+    setMobileTab('form');
   };
 
   const handleDeleteHistory = async (id: number) => {
@@ -232,17 +348,19 @@ export function PromptBuilderView() {
   const isNoText = form.noTextMode === true;
   const activeFormat = form.format ?? 'single';
   const activeFormatSpec = getFormatSpec(activeFormat);
+  const activePresetMeta =
+    ART_DIRECTION_PRESETS.find((p) => p.id === form.artDirection) ?? ART_DIRECTION_PRESETS[0];
   const imageAssets = assets.filter((a) => a.type === 'sticker_png' || a.type === 'svg');
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-8 sm:py-10">
-      <header className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--color-rule)] pb-5">
+    <div className="mx-auto max-w-6xl px-4 py-5 pb-20 sm:px-8 sm:py-10 lg:pb-10">
+      <header className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--color-rule)] pb-4 sm:pb-5">
         <div>
-          <h2 className="font-display text-3xl font-semibold text-[var(--color-ink)] sm:text-4xl">
+          <h2 className="font-display text-2xl font-bold text-[var(--color-ink)] sm:text-4xl">
             AI Prompt Builder
           </h2>
           <p className="mt-1 text-xs text-[var(--color-ink-2)]">
-            Rancang brief tema baru dengan kontrol modern &amp; referensi tema sistem agar hasil AI serasi, beda, dan unik.
+            Pilih gaya (termasuk <strong>Full-Bleed</strong> foto penuh), isi brief singkat, lalu salin prompt ke ChatGPT/Gemini/Claude.
           </p>
         </div>
 
@@ -261,64 +379,268 @@ export function PromptBuilderView() {
         )}
       </header>
 
-      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
-        {/* Left Column: 4 Modular Studio Cards */}
-        <form onSubmit={handleGenerate} className="space-y-5">
-          {/* Card 01: Identitas & Kanvas */}
-          <section className="space-y-4 rounded-[var(--radius-sm)] border border-[var(--color-rule)] bg-[var(--color-paper)] p-5">
+      {/* Mobile Top Section Tabs */}
+      <div className="mt-4 lg:hidden">
+        <StudioSegmentedControl<MobilePromptTab>
+          value={mobileTab}
+          onChange={setMobileTab}
+          options={[
+            { value: 'form', label: '1. Isi Brief' },
+            { value: 'output', label: generatedPrompt ? '2. Prompt ✓' : '2. Output' },
+            { value: 'history', label: `Riwayat (${history.length})` },
+          ]}
+        />
+      </div>
+
+      <div className="mt-4 grid items-start gap-6 lg:mt-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
+        {/* Left Column: Clear Mobile-Friendly Form */}
+        <form
+          onSubmit={handleGenerate}
+          className={`space-y-4 sm:space-y-5 ${mobileTab === 'form' ? 'block' : 'hidden lg:block'}`}
+        >
+          {/* 1-Tap Quick Starter Strip */}
+          <section className="space-y-2.5 rounded-[var(--radius-sm)] border border-[var(--color-rule)] bg-[var(--color-paper)] p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono-tech text-[11px] font-medium tracking-wider text-[var(--color-ink-3)] uppercase">
+                Mulai Cepat (1 Tap)
+              </span>
+              <span className="text-[11px] text-[var(--color-ink-3)]">Isi gaya otomatis</span>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {QUICK_STARTER_MODES.map((starter) => {
+                const active =
+                  starter.id === 'external-ref'
+                    ? form.externalImageMode === true
+                    : !form.externalImageMode &&
+                      form.artDirection === starter.patch.artDirection &&
+                      form.noTextMode === starter.patch.noTextMode;
+                return (
+                  <button
+                    key={starter.id}
+                    type="button"
+                    onClick={() =>
+                      setForm({
+                        ...form,
+                        externalImageMode: false,
+                        ...starter.patch,
+                      })
+                    }
+                    className={`rounded-[var(--radius-sm)] border p-3 text-left transition-colors cursor-pointer ${
+                      active
+                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/10'
+                        : 'border-[var(--color-rule)] bg-[var(--color-paper-2)]/40 hover:border-[var(--color-rule-strong)]'
+                    }`}
+                  >
+                    <p className="text-xs font-bold text-[var(--color-ink)]">{starter.label}</p>
+                    <p className="mt-0.5 text-[11px] leading-snug text-[var(--color-ink-2)]">
+                      {starter.desc}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Dedicated External Image Reference Card */}
+          <section className="space-y-3.5 rounded-[var(--radius-sm)] border border-[var(--color-rule)] bg-[var(--color-paper)] p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <span className="font-mono-tech block text-[11px] font-medium tracking-wider text-[var(--color-ink-3)] uppercase">
+                  Mode Referensi Gambar Luar (Vision AI)
+                </span>
+                <p className="mt-0.5 text-[11px] text-[var(--color-ink-2)]">
+                  Tiru gaya konsep dari gambar luar sambil tetap mengunci tone warna IG kamu.
+                </p>
+              </div>
+              <StudioSwitch
+                checked={form.externalImageMode === true}
+                onChange={(val) => setForm({ ...form, externalImageMode: val })}
+                ariaLabel="Aktifkan Mode Referensi Gambar Luar"
+              />
+            </div>
+
+            {form.externalImageMode && (
+              <div className="space-y-3.5 border-t border-[var(--color-rule)] pt-3.5">
+                {/* Optional Local Reference Preview */}
+                <div className="flex flex-col gap-3 rounded-[var(--radius-sm)] border border-dashed border-[var(--color-rule-strong)] bg-[var(--color-paper-2)]/50 p-3 sm:flex-row sm:items-center">
+                  {referencePreviewUrl ? (
+                    <div className="relative h-24 w-20 shrink-0 overflow-hidden rounded-[var(--radius-xs)] border border-[var(--color-rule-strong)] bg-[var(--color-mat)]">
+                      <img
+                        src={referencePreviewUrl}
+                        alt="Preview gambar referensi"
+                        className="h-full w-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          URL.revokeObjectURL(referencePreviewUrl);
+                          setReferencePreviewUrl('');
+                        }}
+                        aria-label="Hapus preview referensi"
+                        className="absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white cursor-pointer"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ) : null}
+
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="studio-btn-ghost min-h-[36px] cursor-pointer px-3 py-1 text-xs">
+                        <ImagePlus className="h-3.5 w-3.5 text-[var(--color-accent)]" />
+                        <span>
+                          {referencePreviewUrl
+                            ? 'Ganti Gambar Referensi'
+                            : 'Pilih Gambar Referensi (Opsional)'}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            handlePickReferenceImage(e.target.files?.[0]);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-[var(--color-ink-3)]">
+                      Setelah salin prompt di bawah, <strong>lampirkan gambar ini juga saat chat di ChatGPT / Gemini / Claude</strong> agar AI membaca layout &amp; detailnya.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Aspects to imitate */}
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-semibold text-[var(--color-ink-2)]">
+                    Aspek yang Ditiru dari Gambar:
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {REFERENCE_COPY_OPTIONS.map((opt) => {
+                      const active = (
+                        form.referenceCopyFocus ?? ['layout', 'frame', 'decor']
+                      ).includes(opt.id);
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => toggleCopyFocus(opt.id)}
+                          className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                            active
+                              ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/12 text-[var(--color-ink)]'
+                              : 'border-[var(--color-rule)] text-[var(--color-ink-2)] hover:border-[var(--color-rule-strong)]'
+                          }`}
+                        >
+                          {active && <Check className="h-3 w-3 text-[var(--color-accent)]" />}
+                          <span>{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Guaranteed Tone Lock Pill */}
+                <div className="flex items-center gap-2 rounded-[var(--radius-xs)] border border-[var(--color-accent)]/30 bg-[var(--color-accent)]/8 px-3 py-2 text-[11px] text-[var(--color-ink)]">
+                  <span
+                    className="h-4 w-4 shrink-0 rounded-full border border-black/15"
+                    style={{
+                      background: `linear-gradient(135deg, ${form.seamTopColor}, ${form.seamBottomColor})`,
+                    }}
+                  />
+                  <span>
+                    <strong>Tone Terkunci:</strong> AI diinstruksikan menukar warna gambar asli ke palet pilihan kamu di bagian 02.
+                  </span>
+                </div>
+
+                {/* Specific instructions about the image */}
+                <label className="block space-y-1.5">
+                  <span className="block text-xs font-semibold text-[var(--color-ink-2)]">
+                    Catatan Khusus Soal Gambar Referensi (Opsional)
+                  </span>
+                  <textarea
+                    rows={4}
+                    value={form.referenceImageNotes ?? ''}
+                    onChange={(e) =>
+                      setForm({ ...form, referenceImageNotes: e.target.value })
+                    }
+                    placeholder="Contoh: Tiru posisi foto penuh & judul besar di kiri atas seperti gambar, tapi ganti hiasan sekitarnya pakai bintang & awan pixel biru..."
+                    className="studio-input min-h-[120px] resize-y rounded-[var(--radius-sm)] leading-relaxed"
+                  />
+                </label>
+              </div>
+            )}
+          </section>
+
+          {/* Card 01: Identitas & Ukuran */}
+          <section className="space-y-4 rounded-[var(--radius-sm)] border border-[var(--color-rule)] bg-[var(--color-paper)] p-4 sm:p-5">
             <div className="flex items-center justify-between border-b border-[var(--color-rule)] pb-2.5">
               <span className="font-mono-tech text-[11px] font-medium tracking-wider text-[var(--color-ink-3)] uppercase">
-                01 · Identitas &amp; Kanvas
+                01 · Nama &amp; Ukuran Kanvas
               </span>
               <span className="font-mono-tech text-[10px] text-[var(--color-accent)]">
                 {activeFormatSpec.dimensionsLabel}
               </span>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="space-y-1.5 text-xs">
-                <span className="font-medium text-[var(--color-ink-2)]">Nama Tema</span>
-                <input
-                  type="text"
-                  value={form.themeName}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      themeName: e.target.value,
-                      themeId: sanitizeThemeId(e.target.value),
-                    })
-                  }
-                  className="studio-input rounded-[var(--radius-sm)]"
-                />
-              </label>
-
-              <label className="space-y-1.5 text-xs">
-                <span className="font-medium text-[var(--color-ink-2)]">ID Tema</span>
-                <input
-                  type="text"
-                  value={form.themeId}
-                  onChange={(e) => setForm({ ...form, themeId: sanitizeThemeId(e.target.value) })}
-                  className="studio-input rounded-[var(--radius-sm)] font-mono-tech text-xs"
-                />
-                {isDuplicateId && (
-                  <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-[var(--color-danger)]">
-                    <span>ID sudah dipakai di sistem.</span>
-                    <button
-                      type="button"
-                      onClick={makeUniqueThemeId}
-                      className="rounded-[var(--radius-xs)] border border-[var(--color-danger)]/40 px-2 py-0.5 text-[10px] font-medium hover:bg-[var(--color-danger)]/10 cursor-pointer"
-                    >
-                      Buat ID Unik
-                    </button>
-                  </div>
-                )}
-              </label>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="prompt-theme-name" className="text-xs font-semibold text-[var(--color-ink-2)]">
+                  Nama Tema Baru
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowTechnicalId((v) => !v)}
+                  className="inline-flex items-center gap-1 font-mono-tech text-[10px] text-[var(--color-ink-3)] hover:text-[var(--color-ink)] cursor-pointer"
+                >
+                  <span>ID: {currentThemeId}</span>
+                  {showTechnicalId ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                </button>
+              </div>
+              <input
+                id="prompt-theme-name"
+                type="text"
+                value={form.themeName}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    themeName: e.target.value,
+                    themeId: sanitizeThemeId(e.target.value),
+                  })
+                }
+                placeholder="Misal: First Pict Blue Mist"
+                className="studio-input rounded-[var(--radius-sm)]"
+              />
+              {showTechnicalId && (
+                <label className="block space-y-1 pt-1">
+                  <span className="block text-[11px] text-[var(--color-ink-3)]">
+                    ID Unik Plugin (otomatis dibuat dari Nama Tema)
+                  </span>
+                  <input
+                    type="text"
+                    value={form.themeId}
+                    onChange={(e) => setForm({ ...form, themeId: sanitizeThemeId(e.target.value) })}
+                    className="studio-input rounded-[var(--radius-sm)] font-mono-tech"
+                  />
+                </label>
+              )}
+              {isDuplicateId && (
+                <div className="flex items-center justify-between gap-2 rounded-[var(--radius-xs)] border border-[var(--color-danger)]/35 bg-[var(--color-danger)]/8 px-3 py-2 text-xs text-[var(--color-danger)]">
+                  <span>ID tema ini sudah terpakai.</span>
+                  <button
+                    type="button"
+                    onClick={makeUniqueThemeId}
+                    className="rounded-[var(--radius-xs)] border border-[var(--color-danger)]/40 bg-[var(--color-paper)] px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
+                  >
+                    Buat ID Unik
+                  </button>
+                </div>
+              )}
             </div>
 
-            {/* Visual Format Cards (1, 2, 3, 6) */}
+            {/* Visual Format Cards */}
             <div className="space-y-1.5">
-              <span className="block text-xs font-medium text-[var(--color-ink-2)]">
-                Format Kanvas
+              <span className="block text-xs font-semibold text-[var(--color-ink-2)]">
+                Ukuran &amp; Format Postingan
               </span>
               <div className="grid grid-cols-2 gap-2.5">
                 {(
@@ -356,7 +678,7 @@ export function PromptBuilderView() {
                       key={fmt.id}
                       type="button"
                       onClick={() => setForm({ ...form, format: fmt.id })}
-                      className={`flex items-center gap-3 rounded-[var(--radius-sm)] border p-3 text-left transition-all cursor-pointer ${
+                      className={`flex min-h-[54px] items-center gap-2.5 rounded-[var(--radius-sm)] border p-2.5 text-left transition-all cursor-pointer sm:gap-3 sm:p-3 ${
                         active
                           ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/8 text-[var(--color-ink)]'
                           : 'border-[var(--color-rule)] bg-[var(--color-paper-2)]/50 text-[var(--color-ink-2)] hover:border-[var(--color-rule-strong)]'
@@ -385,7 +707,9 @@ export function PromptBuilderView() {
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <span className="block text-xs font-medium text-[var(--color-ink-2)]">Engine</span>
+                <span className="block text-xs font-semibold text-[var(--color-ink-2)]">
+                  Tipe Engine
+                </span>
                 <StudioSegmentedControl<'2d' | '3d'>
                   value={form.engine}
                   onChange={(engine) => setForm({ ...form, engine })}
@@ -397,11 +721,11 @@ export function PromptBuilderView() {
               </div>
 
               <div className="space-y-1.5">
-                <span className="block text-xs font-medium text-[var(--color-ink-2)]">
-                  Arah Seni
+                <span className="block text-xs font-semibold text-[var(--color-ink-2)]">
+                  Gaya Visual Utama
                 </span>
                 <StudioSelect<ArtDirectionPreset>
-                  ariaLabel="Arah Seni"
+                  ariaLabel="Gaya Visual Utama"
                   value={form.artDirection}
                   onChange={(artDirection) => setForm({ ...form, artDirection })}
                   options={ART_DIRECTION_PRESETS.map((p) => ({
@@ -412,20 +736,28 @@ export function PromptBuilderView() {
                 />
               </div>
             </div>
+
+            <p className="rounded-[var(--radius-xs)] border border-[var(--color-rule)] bg-[var(--color-paper-2)]/45 px-3 py-2 text-[11px] leading-relaxed text-[var(--color-ink-2)]">
+              <strong className="text-[var(--color-ink)]">{activePresetMeta.label}:</strong>{' '}
+              {activePresetMeta.summary}
+            </p>
           </section>
 
           {/* Card 02: Palet Warna & Komposisi */}
-          <section className="space-y-4 rounded-[var(--radius-sm)] border border-[var(--color-rule)] bg-[var(--color-paper)] p-5">
+          <section className="space-y-4 rounded-[var(--radius-sm)] border border-[var(--color-rule)] bg-[var(--color-paper)] p-4 sm:p-5">
             <div className="border-b border-[var(--color-rule)] pb-2.5">
               <span className="font-mono-tech text-[11px] font-medium tracking-wider text-[var(--color-ink-3)] uppercase">
-                02 · Palet Warna &amp; Komposisi
+                02 · Warna Seam &amp; Tampilan Foto
               </span>
+              <p className="mt-0.5 text-[11px] text-[var(--color-ink-3)]">
+                Warna atas &amp; bawah menjaga gradasi tetap nyambung antar postingan di profil IG.
+              </p>
             </div>
 
-            {/* Preset Tone Biru & Paduan Harmonis */}
-            <div className="space-y-1.5">
-              <span className="block text-xs font-medium text-[var(--color-ink-2)]">
-                Preset Tone Biru &amp; Paduan Harmonis ({ROMANTIC_TONE_PRESETS.length} Preset)
+            {/* Preset Tone Biru */}
+            <div className="space-y-2">
+              <span className="block text-xs font-semibold text-[var(--color-ink-2)]">
+                Pilih Tone Warna ({ROMANTIC_TONE_PRESETS.length} Preset)
               </span>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                 {ROMANTIC_TONE_PRESETS.map((preset) => {
@@ -456,7 +788,7 @@ export function PromptBuilderView() {
                           background: `linear-gradient(135deg, ${preset.topColor}, ${preset.bottomColor})`,
                         }}
                       />
-                      <p className="truncate px-2 py-1.5 text-[10px] font-medium text-[var(--color-ink)]">
+                      <p className="truncate px-2 py-1.5 text-[11px] font-medium text-[var(--color-ink)]">
                         {preset.label}
                       </p>
                     </button>
@@ -465,7 +797,7 @@ export function PromptBuilderView() {
               </div>
             </div>
 
-            {/* Live Seam Gradient Bar + Color Inputs */}
+            {/* Color Pickers */}
             <div className="space-y-2.5 rounded-[var(--radius-sm)] border border-[var(--color-rule)] bg-[var(--color-paper-2)]/40 p-3">
               <div
                 className="h-4 w-full rounded-[var(--radius-xs)] border border-black/10"
@@ -477,55 +809,55 @@ export function PromptBuilderView() {
                   ),
                 }}
               />
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-3">
                 <label className="space-y-1 text-xs">
                   <span className="text-[11px] font-medium text-[var(--color-ink-2)]">
-                    Seam Atas
+                    Warna Tepi Atas
                   </span>
                   <div className="flex items-center gap-1.5">
                     <input
                       type="color"
                       value={form.seamTopColor}
                       onChange={(e) => setForm({ ...form, seamTopColor: e.target.value })}
-                      className="h-9 w-10 shrink-0 cursor-pointer rounded-[var(--radius-xs)] border border-[var(--color-rule)] bg-transparent p-0.5"
+                      className="h-10 w-10 shrink-0 cursor-pointer rounded-[var(--radius-xs)] border border-[var(--color-rule)] bg-transparent p-0.5"
                     />
                     <input
                       type="text"
                       value={form.seamTopColor}
                       onChange={(e) => setForm({ ...form, seamTopColor: e.target.value })}
-                      className="studio-input rounded-[var(--radius-sm)] font-mono-tech text-xs"
+                      className="studio-input rounded-[var(--radius-sm)] font-mono-tech"
                     />
                   </div>
                 </label>
 
                 <label className="space-y-1 text-xs">
                   <span className="text-[11px] font-medium text-[var(--color-ink-2)]">
-                    Seam Bawah
+                    Warna Tepi Bawah
                   </span>
                   <div className="flex items-center gap-1.5">
                     <input
                       type="color"
                       value={form.seamBottomColor}
                       onChange={(e) => setForm({ ...form, seamBottomColor: e.target.value })}
-                      className="h-9 w-10 shrink-0 cursor-pointer rounded-[var(--radius-xs)] border border-[var(--color-rule)] bg-transparent p-0.5"
+                      className="h-10 w-10 shrink-0 cursor-pointer rounded-[var(--radius-xs)] border border-[var(--color-rule)] bg-transparent p-0.5"
                     />
                     <input
                       type="text"
                       value={form.seamBottomColor}
                       onChange={(e) => setForm({ ...form, seamBottomColor: e.target.value })}
-                      className="studio-input rounded-[var(--radius-sm)] font-mono-tech text-xs"
+                      className="studio-input rounded-[var(--radius-sm)] font-mono-tech"
                     />
                   </div>
                 </label>
               </div>
             </div>
 
-            {/* Pola / Efek Gradasi (7 Variasi) */}
+            {/* Efek Gradasi */}
             <div className="space-y-1.5">
-              <span className="block text-xs font-medium text-[var(--color-ink-2)]">
-                Pola / Efek Gradasi ({BACKDROP_GRADIENT_STYLES.length} Variasi)
+              <span className="block text-xs font-semibold text-[var(--color-ink-2)]">
+                Pola Efek Gradasi
               </span>
-              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {BACKDROP_GRADIENT_STYLES.map((item) => {
                   const active = (form.backdropStyle ?? 'vertical-smooth') === item.id;
                   return (
@@ -535,7 +867,7 @@ export function PromptBuilderView() {
                       onClick={() =>
                         setForm({ ...form, backdropStyle: item.id as BackdropGradientStyle })
                       }
-                      className={`flex items-center gap-2 rounded-[var(--radius-xs)] border p-1.5 text-left transition-colors cursor-pointer ${
+                      className={`flex min-h-[46px] items-center gap-2 rounded-[var(--radius-xs)] border p-2 text-left transition-colors cursor-pointer ${
                         active
                           ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/10 text-[var(--color-ink)]'
                           : 'border-[var(--color-rule)] bg-[var(--color-paper-2)]/40 text-[var(--color-ink-2)] hover:border-[var(--color-rule-strong)]'
@@ -552,7 +884,7 @@ export function PromptBuilderView() {
                         }}
                       />
                       <span className="min-w-0">
-                        <span className="block truncate text-[10px] font-semibold">
+                        <span className="block truncate text-[11px] font-semibold">
                           {item.label}
                         </span>
                         <span className="block truncate text-[9px] text-[var(--color-ink-3)]">
@@ -565,10 +897,10 @@ export function PromptBuilderView() {
               </div>
             </div>
 
-            {/* Slot Foto Segmented Control */}
+            {/* Jumlah Slot Foto */}
             <div className="space-y-1.5">
-              <span className="block text-xs font-medium text-[var(--color-ink-2)]">
-                Jumlah Slot Foto
+              <span className="block text-xs font-semibold text-[var(--color-ink-2)]">
+                Jumlah Foto per Tema
               </span>
               <StudioSegmentedControl<number>
                 value={form.slotCount}
@@ -577,17 +909,21 @@ export function PromptBuilderView() {
               />
             </div>
 
-            {/* Gaya Frame, Mask & Quick Chips */}
-            <div className="space-y-2">
-              <label className="block space-y-1.5 text-xs">
-                <span className="font-medium text-[var(--color-ink-2)]">
-                  Gaya Frame, Mask &amp; Hiasan
+            {/* Deskripsi Frame & Hiasan + Quick Chips */}
+            <div className="space-y-2.5">
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-semibold text-[var(--color-ink-2)]">
+                  Deskripsikan Bentuk Foto &amp; Hiasan
+                </span>
+                <span className="block text-[11px] text-[var(--color-ink-3)]">
+                  Ketik santai atau tap tombol chip di bawah untuk menambah gaya otomatis.
                 </span>
                 <textarea
-                  rows={2}
+                  rows={5}
                   value={form.slotStyleNotes}
                   onChange={(e) => setForm({ ...form, slotStyleNotes: e.target.value })}
-                  className="studio-input resize-y rounded-[var(--radius-sm)] p-2.5"
+                  placeholder="Contoh: Foto full-bleed penuh layar, kasih bingkai garis putih tipis & bintang pixel biru."
+                  className="studio-input min-h-[148px] resize-y rounded-[var(--radius-sm)] leading-relaxed"
                 />
               </label>
               <div className="flex flex-wrap gap-1.5">
@@ -596,7 +932,7 @@ export function PromptBuilderView() {
                     key={chip.label}
                     type="button"
                     onClick={() => appendStyleChip(chip.snippet)}
-                    className="inline-flex items-center gap-1 rounded-[var(--radius-xs)] border border-[var(--color-rule)] bg-[var(--color-paper-2)]/60 px-2 py-1 text-[11px] text-[var(--color-ink-2)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-ink)] cursor-pointer"
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-[var(--color-rule)] bg-[var(--color-paper-2)]/60 px-3 py-1 text-xs text-[var(--color-ink-2)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-ink)] cursor-pointer"
                   >
                     <Plus className="h-3 w-3 text-[var(--color-accent)]" />
                     <span>{chip.label}</span>
@@ -607,84 +943,100 @@ export function PromptBuilderView() {
           </section>
 
           {/* Card 03: Mode Teks & Stiker Lokal */}
-          <section className="space-y-4 rounded-[var(--radius-sm)] border border-[var(--color-rule)] bg-[var(--color-paper)] p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-rule)] pb-2.5">
+          <section className="space-y-4 rounded-[var(--radius-sm)] border border-[var(--color-rule)] bg-[var(--color-paper)] p-4 sm:p-5">
+            <div className="flex flex-col gap-2.5 border-b border-[var(--color-rule)] pb-3 sm:flex-row sm:items-center sm:justify-between">
               <span className="font-mono-tech text-[11px] font-medium tracking-wider text-[var(--color-ink-3)] uppercase">
-                03 · Mode Teks &amp; Stiker
+                03 · Tulisan &amp; Stiker
               </span>
-              <div className="w-56">
+              <div className="w-full sm:w-56">
                 <StudioSegmentedControl<'pixel' | 'text'>
                   value={isNoText ? 'pixel' : 'text'}
                   onChange={(modeVal) => setForm({ ...form, noTextMode: modeVal === 'pixel' })}
                   options={[
                     { value: 'pixel', label: 'Tanpa Teks' },
-                    { value: 'text', label: 'Dengan Teks' },
+                    { value: 'text', label: 'Pakai Judul' },
                   ]}
                 />
               </div>
             </div>
 
             {isNoText ? (
-              <div className="flex items-start gap-2.5 rounded-[var(--radius-sm)] border border-[var(--color-rule)] bg-[var(--color-paper-2)]/50 p-3 text-[11px] text-[var(--color-ink-2)]">
+              <div className="flex items-start gap-2.5 rounded-[var(--radius-sm)] border border-[var(--color-rule)] bg-[var(--color-paper-2)]/50 p-3 text-xs text-[var(--color-ink-2)]">
                 <Wand2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-accent)]" />
                 <p>
-                  Mode <strong>Pixel / Visual Only</strong> aktif (<span className="font-mono-tech">fields: []</span>). AI akan mengganti seluruh tulisan dengan hiasan pixel-art lucu (<span className="font-mono-tech">drawCustomPixelGrid</span> &amp; <span className="font-mono-tech">drawPixelSprite</span>).
+                  <strong>Fokus Visual Tanpa Kata:</strong> AI tidak akan menaruh teks di foto, diganti dekorasi pixel-art lucu.
                 </p>
               </div>
             ) : (
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-[var(--color-ink-2)]">
-                    Field Teks ({form.textFields.length})
+                  <span className="text-xs font-semibold text-[var(--color-ink-2)]">
+                    Daftar Teks yang Bisa Diedit ({form.textFields.length})
                   </span>
                   <button
                     type="button"
                     onClick={addTextField}
-                    className="studio-btn-ghost min-h-[28px] rounded-[var(--radius-xs)] px-2.5 py-1 text-[11px]"
+                    className="studio-btn-ghost min-h-[34px] rounded-[var(--radius-xs)] px-3 py-1 text-xs"
                   >
-                    <Plus className="h-3 w-3" />
-                    <span>Tambah Field</span>
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Tambah Teks</span>
                   </button>
                 </div>
 
-                <div className="space-y-1.5">
+                {/* Stacked Full-Width Fields on Mobile (comfortable thumb typing!) */}
+                <div className="space-y-2.5">
                   {form.textFields.map((tf, idx) => (
-                    <div key={idx} className="grid grid-cols-[1fr_1fr_1fr_auto] gap-1.5">
-                      <input
-                        type="text"
-                        value={tf.id}
-                        placeholder="id"
-                        onChange={(e) => updateTextField(idx, { id: e.target.value })}
-                        className="studio-input min-h-[34px] rounded-[var(--radius-xs)] font-mono-tech text-xs"
-                      />
-                      <input
-                        type="text"
-                        value={tf.label}
-                        placeholder="Label"
-                        onChange={(e) => updateTextField(idx, { label: e.target.value })}
-                        className="studio-input min-h-[34px] rounded-[var(--radius-xs)] text-xs"
-                      />
-                      <input
-                        type="text"
-                        value={tf.defaultValue}
-                        placeholder="Default"
-                        onChange={(e) => updateTextField(idx, { defaultValue: e.target.value })}
-                        className="studio-input min-h-[34px] rounded-[var(--radius-xs)] text-xs"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => removeTextField(idx)}
-                        className="studio-btn-ghost min-h-[34px] rounded-[var(--radius-xs)] px-2 text-[var(--color-ink-3)] hover:text-[var(--color-danger)]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                    <div
+                      key={idx}
+                      className="space-y-2 rounded-[var(--radius-sm)] border border-[var(--color-rule)] bg-[var(--color-paper-2)]/40 p-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono-tech text-[10px] text-[var(--color-ink-3)] uppercase">
+                          Teks #{idx + 1} · id: {tf.id || `note_${idx + 1}`}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => removeTextField(idx)}
+                          aria-label="Hapus field teks"
+                          className="inline-flex min-h-[32px] items-center gap-1 rounded-[var(--radius-xs)] px-2 text-xs text-[var(--color-danger)] hover:bg-[var(--color-danger)]/10 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>Hapus</span>
+                        </button>
+                      </div>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <label className="space-y-1">
+                          <span className="block text-[11px] font-medium text-[var(--color-ink-2)]">
+                            Nama Kolom
+                          </span>
+                          <input
+                            type="text"
+                            value={tf.label}
+                            placeholder="Misal: Judul Pojok Atas"
+                            onChange={(e) => updateTextField(idx, { label: e.target.value })}
+                            className="studio-input rounded-[var(--radius-xs)]"
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="block text-[11px] font-medium text-[var(--color-ink-2)]">
+                            Contoh Tulisan Awal
+                          </span>
+                          <input
+                            type="text"
+                            value={tf.defaultValue}
+                            placeholder="Misal: First pict"
+                            onChange={(e) => updateTextField(idx, { defaultValue: e.target.value })}
+                            className="studio-input rounded-[var(--radius-xs)]"
+                          />
+                        </label>
+                      </div>
                     </div>
                   ))}
                 </div>
 
                 <div className="space-y-1.5">
-                  <span className="block text-xs font-medium text-[var(--color-ink-2)]">
-                    Font Lokal Tersedia
+                  <span className="block text-xs font-semibold text-[var(--color-ink-2)]">
+                    Pilih Font yang Boleh Dipakai AI
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {BUILTIN_FONTS.map((bf) => {
@@ -694,7 +1046,7 @@ export function PromptBuilderView() {
                           key={bf.id}
                           type="button"
                           onClick={() => toggleSelection('selectedFonts', bf.familyName)}
-                          className={`rounded-[var(--radius-xs)] border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                          className={`min-h-[34px] rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
                             checked
                               ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/12 text-[var(--color-ink)]'
                               : 'border-[var(--color-rule)] text-[var(--color-ink-2)] hover:border-[var(--color-rule-strong)]'
@@ -712,7 +1064,7 @@ export function PromptBuilderView() {
                           key={cf.id}
                           type="button"
                           onClick={() => toggleSelection('selectedFonts', val)}
-                          className={`rounded-[var(--radius-xs)] border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                          className={`min-h-[34px] rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
                             checked
                               ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/12 text-[var(--color-ink)]'
                               : 'border-[var(--color-rule)] text-[var(--color-ink-2)] hover:border-[var(--color-rule-strong)]'
@@ -727,7 +1079,7 @@ export function PromptBuilderView() {
               </div>
             )}
 
-            {/* Visual Sticker & Asset Thumbnail Grid */}
+            {/* Visual Sticker Grid */}
             {loadingData ? (
               <div className="space-y-2 border-t border-[var(--color-rule)] pt-3">
                 <div className="studio-skeleton h-3.5 w-44 rounded-[var(--radius-xs)]" />
@@ -743,59 +1095,60 @@ export function PromptBuilderView() {
               </div>
             ) : (
               imageAssets.length > 0 && (
-              <div className="space-y-2 border-t border-[var(--color-rule)] pt-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-[var(--color-ink-2)]">
-                    Stiker &amp; Elemen Lokal ({form.selectedAssetIds.length} dipilih)
+                <div className="space-y-2 border-t border-[var(--color-rule)] pt-3">
+                  <span className="block text-xs font-semibold text-[var(--color-ink-2)]">
+                    Sertakan Stiker Lokal ({form.selectedAssetIds.length} dipilih)
                   </span>
-                </div>
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-                  {imageAssets.map((asset) => {
-                    const checked = form.selectedAssetIds.includes(asset.id);
-                    const thumbUrl = assetThumbUrls[asset.id];
-                    return (
-                      <button
-                        key={asset.id}
-                        type="button"
-                        onClick={() => toggleSelection('selectedAssetIds', asset.id)}
-                        className={`relative flex flex-col items-center gap-1 rounded-[var(--radius-sm)] border p-2 text-center transition-all cursor-pointer ${
-                          checked
-                            ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/10'
-                            : 'border-[var(--color-rule)] bg-[var(--color-paper-2)]/40 hover:border-[var(--color-rule-strong)]'
-                        }`}
-                      >
-                        {checked && (
-                          <span className="absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-accent-ink)]">
-                            <Check className="h-2.5 w-2.5" />
-                          </span>
-                        )}
-                        <div className="drafting-mat flex h-10 w-full items-center justify-center overflow-hidden rounded-[var(--radius-xs)] border border-[var(--color-rule)]">
-                          {thumbUrl && (
-                            <img
-                              src={thumbUrl}
-                              alt={asset.label}
-                              className="h-7 w-7 object-contain"
-                            />
+                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                    {imageAssets.map((asset) => {
+                      const checked = form.selectedAssetIds.includes(asset.id);
+                      const thumbUrl = assetThumbUrls[asset.id];
+                      return (
+                        <button
+                          key={asset.id}
+                          type="button"
+                          onClick={() => toggleSelection('selectedAssetIds', asset.id)}
+                          className={`relative flex flex-col items-center gap-1 rounded-[var(--radius-sm)] border p-2 text-center transition-all cursor-pointer ${
+                            checked
+                              ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/10'
+                              : 'border-[var(--color-rule)] bg-[var(--color-paper-2)]/40 hover:border-[var(--color-rule-strong)]'
+                          }`}
+                        >
+                          {checked && (
+                            <span className="absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-accent-ink)]">
+                              <Check className="h-2.5 w-2.5" />
+                            </span>
                           )}
-                        </div>
-                        <span className="w-full truncate text-[10px] font-medium text-[var(--color-ink)]">
-                          {asset.label}
-                        </span>
-                      </button>
-                    );
-                  })}
+                          <div className="drafting-mat flex h-10 w-full items-center justify-center overflow-hidden rounded-[var(--radius-xs)] border border-[var(--color-rule)]">
+                            {thumbUrl && (
+                              <img
+                                src={thumbUrl}
+                                alt={asset.label}
+                                className="h-7 w-7 object-contain"
+                              />
+                            )}
+                          </div>
+                          <span className="w-full truncate text-[10px] font-medium text-[var(--color-ink)]">
+                            {asset.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            ))}
+              )
+            )}
           </section>
 
           {/* Card 04: Referensi Sistem & Catatan */}
-          <section className="space-y-4 rounded-[var(--radius-sm)] border border-[var(--color-rule)] bg-[var(--color-paper)] p-5">
+          <section className="space-y-4 rounded-[var(--radius-sm)] border border-[var(--color-rule)] bg-[var(--color-paper)] p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-rule)] pb-2.5">
-              <span className="flex items-center gap-1.5 font-mono-tech text-[11px] font-medium tracking-wider text-[var(--color-ink-3)] uppercase">
+              <div className="flex items-center gap-1.5">
                 <Layers className="h-3.5 w-3.5 text-[var(--color-accent)]" />
-                <span>04 · Referensi Sistem ({existingThemes.length} tema)</span>
-              </span>
+                <span className="font-mono-tech text-[11px] font-medium tracking-wider text-[var(--color-ink-3)] uppercase">
+                  04 · Anti-Duplikat ({existingThemes.length} tema)
+                </span>
+              </div>
               <StudioSwitch
                 checked={form.includeExistingThemes !== false}
                 onChange={(val) => setForm({ ...form, includeExistingThemes: val })}
@@ -804,82 +1157,56 @@ export function PromptBuilderView() {
             </div>
 
             {form.includeExistingThemes !== false && existingThemes.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {existingThemes.map((t) => (
-                  <span
-                    key={t.id}
-                    title={t.id}
-                    className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] border border-[var(--color-rule)] bg-[var(--color-paper-2)]/60 px-2 py-1 text-[11px] text-[var(--color-ink-2)]"
-                  >
-                    <span
-                      className="h-2.5 w-2.5 shrink-0 rounded-full border border-black/15"
-                      style={{
-                        background: `linear-gradient(135deg, ${t.defaultTopColor}, ${t.defaultBottomColor})`,
-                      }}
-                    />
-                    <span className="truncate">{t.name}</span>
-                  </span>
-                ))}
-              </div>
+              <p className="text-[11px] leading-relaxed text-[var(--color-ink-2)]">
+                AI otomatis membaca {existingThemes.length} tema yang sudah ada supaya hasilnya tidak kembar dan tetap harmonis.
+              </p>
             )}
 
-            <label className="block space-y-1.5 text-xs">
-              <span className="font-medium text-[var(--color-ink-2)]">Catatan Tambahan</span>
+            <label className="block space-y-1.5">
+              <span className="block text-xs font-semibold text-[var(--color-ink-2)]">
+                Catatan Tambahan untuk AI (Opsional)
+              </span>
               <textarea
-                rows={2}
+                rows={4}
                 value={form.extraNotes}
                 onChange={(e) => setForm({ ...form, extraNotes: e.target.value })}
-                placeholder="Misal: Buat ikon pixel kaset retro & bintang jatuh warna biru langit..."
-                className="studio-input resize-y rounded-[var(--radius-sm)] p-2.5"
+                placeholder="Misal: Buat stiker topi rajut pixel & huruf judul kiri atas warna putih serif..."
+                className="studio-input min-h-[124px] resize-y rounded-[var(--radius-sm)] leading-relaxed"
               />
             </label>
 
             <button
               type="submit"
-              className="studio-btn-primary w-full rounded-[var(--radius-sm)] py-2.5"
+              className="studio-btn-primary min-h-[46px] w-full rounded-[var(--radius-sm)] text-sm"
             >
               <Sparkles className="h-4 w-4" />
-              <span>Generate Prompt &amp; Simpan Riwayat</span>
+              <span>Generate Prompt untuk AI</span>
             </button>
           </section>
         </form>
 
-        {/* Right Column: Sticky Output Prompt & Riwayat */}
-        <div className="space-y-5 lg:sticky lg:top-6">
-          <section className="space-y-3 rounded-[var(--radius-sm)] border border-[var(--color-rule)] bg-[var(--color-paper)] p-5">
+        {/* Right Column / Output & History */}
+        <div
+          className={`space-y-5 lg:sticky lg:top-6 ${
+            mobileTab !== 'form' ? 'block' : 'hidden lg:block'
+          }`}
+        >
+          <section
+            className={`space-y-3 rounded-[var(--radius-sm)] border border-[var(--color-rule)] bg-[var(--color-paper)] p-4 sm:p-5 ${
+              mobileTab === 'output' ? 'block' : 'hidden lg:block'
+            }`}
+          >
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono-tech text-[11px] font-medium tracking-wider text-[var(--color-ink-3)] uppercase">
                 Output Prompt
               </span>
-              <div className="flex items-center gap-2">
-                {generatedPrompt && (
-                  <span className="font-mono-tech text-[10px] text-[var(--color-ink-3)]">
-                    {generatedPrompt.length.toLocaleString('id-ID')} kar
-                  </span>
-                )}
-                {generatedPrompt && (
-                  <button
-                    type="button"
-                    onClick={() => handleCopyPrompt(generatedPrompt)}
-                    className="studio-btn-ghost min-h-[30px] rounded-[var(--radius-xs)] px-2.5 py-1 text-xs"
-                  >
-                    {copied ? (
-                      <>
-                        <Check className="h-3.5 w-3.5 text-[var(--color-success)]" />
-                        <span>Tersalin</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3.5 w-3.5" />
-                        <span>Copy</span>
-                      </>
-                    )}
-                  </button>
-                )}
-              </div>
+              {generatedPrompt && (
+                <span className="font-mono-tech text-[10px] text-[var(--color-ink-3)]">
+                  {generatedPrompt.length.toLocaleString('id-ID')} karakter
+                </span>
+              )}
             </div>
 
-            {/* Live Brief Summary Strip */}
             <div className="flex flex-wrap items-center gap-2 rounded-[var(--radius-xs)] border border-[var(--color-rule)] bg-[var(--color-paper-2)]/50 px-3 py-2 font-mono-tech text-[10px] text-[var(--color-ink-2)]">
               <span
                 className="h-3 w-3 shrink-0 rounded-full border border-black/15"
@@ -891,23 +1218,77 @@ export function PromptBuilderView() {
               <span>·</span>
               <span>{form.slotCount} SLOT</span>
               <span>·</span>
-              <span>{isNoText ? 'ZERO-TEXT' : `${form.textFields.length} TEKS`}</span>
+              <span>{isNoText ? 'TANPA TEKS' : `${form.textFields.length} TEKS`}</span>
               <span>·</span>
-              <span>
-                {form.includeExistingThemes !== false ? `${existingThemes.length} REF` : 'NO REF'}
-              </span>
+              <span>{activePresetMeta.label}</span>
+              {form.externalImageMode && (
+                <>
+                  <span>·</span>
+                  <span className="font-semibold text-[var(--color-accent)]">REF GAMBAR</span>
+                </>
+              )}
             </div>
+
+            {form.externalImageMode && (
+              <p className="rounded-[var(--radius-xs)] border border-[var(--color-accent)]/30 bg-[var(--color-accent)]/8 px-3 py-2 text-[11px] text-[var(--color-ink)]">
+                Jangan lupa <strong>upload/lampirkan gambar referensi</strong> saat menempelkan prompt ini ke ChatGPT, Gemini, atau Claude.
+              </p>
+            )}
 
             <textarea
               readOnly
-              rows={15}
+              rows={16}
               value={generatedPrompt}
-              placeholder="Klik 'Generate Prompt' untuk menghasilkan instruksi terstruktur..."
-              className="studio-input resize-y rounded-[var(--radius-sm)] p-3 font-mono-tech text-[11px] leading-relaxed"
+              placeholder="Tekan 'Generate Prompt untuk AI' di tab Brief untuk membuat instruksi siap salin..."
+              className="studio-input max-h-[60dvh] min-h-[280px] resize-y rounded-[var(--radius-sm)] font-mono-tech text-xs leading-relaxed"
             />
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={!generatedPrompt}
+                onClick={() => handleCopyPrompt(generatedPrompt)}
+                className="studio-btn-primary min-h-[44px] flex-1"
+              >
+                {copied ? (
+                  <>
+                    <Check className="h-4 w-4" />
+                    <span>Prompt Tersalin!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4" />
+                    <span>Salin Prompt untuk AI</span>
+                  </>
+                )}
+              </button>
+
+              {onOpenImportTheme && (
+                <button
+                  type="button"
+                  onClick={onOpenImportTheme}
+                  className="studio-btn-ghost min-h-[44px] px-3"
+                >
+                  <Plus className="h-4 w-4 text-[var(--color-accent)]" />
+                  <span>Import Kode .js</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setMobileTab('form')}
+                className="studio-btn-ghost min-h-[44px] px-3 lg:hidden"
+              >
+                Edit Brief
+              </button>
+            </div>
           </section>
 
-          <section className="space-y-3 rounded-[var(--radius-sm)] border border-[var(--color-rule)] bg-[var(--color-paper)] p-5">
+          <section
+            className={`space-y-3 rounded-[var(--radius-sm)] border border-[var(--color-rule)] bg-[var(--color-paper)] p-4 sm:p-5 ${
+              mobileTab === 'history' ? 'block' : 'hidden lg:block'
+            }`}
+          >
             <div className="flex items-center gap-2 font-mono-tech text-[11px] font-medium tracking-wider text-[var(--color-ink-3)] uppercase">
               <History className="h-3.5 w-3.5 text-[var(--color-accent)]" />
               <span>Riwayat ({history.length})</span>
@@ -918,7 +1299,7 @@ export function PromptBuilderView() {
             ) : history.length === 0 ? (
               <p className="text-xs text-[var(--color-ink-3)]">Belum ada riwayat prompt.</p>
             ) : (
-              <div className="max-h-72 divide-y divide-[var(--color-rule)] overflow-y-auto rounded-[var(--radius-xs)] border border-[var(--color-rule)]">
+              <div className="max-h-80 divide-y divide-[var(--color-rule)] overflow-y-auto rounded-[var(--radius-xs)] border border-[var(--color-rule)]">
                 {history.map((rec) => (
                   <div
                     key={rec.id}
@@ -943,14 +1324,14 @@ export function PromptBuilderView() {
                       <button
                         type="button"
                         onClick={() => loadFromHistory(rec, false)}
-                        className="studio-btn-ghost min-h-[28px] rounded-[var(--radius-xs)] px-2 py-0.5 text-[11px]"
+                        className="studio-btn-ghost min-h-[32px] rounded-[var(--radius-xs)] px-2.5 py-0.5 text-xs"
                       >
                         Edit
                       </button>
                       <button
                         type="button"
                         onClick={() => loadFromHistory(rec, true)}
-                        className="studio-btn-ghost min-h-[28px] rounded-[var(--radius-xs)] px-2 py-0.5 text-[11px]"
+                        className="studio-btn-ghost min-h-[32px] rounded-[var(--radius-xs)] px-2.5 py-0.5 text-xs"
                       >
                         Duplikat
                       </button>
@@ -959,7 +1340,7 @@ export function PromptBuilderView() {
                           type="button"
                           onClick={() => handleDeleteHistory(rec.id!)}
                           aria-label="Hapus riwayat prompt"
-                          className="studio-btn-ghost min-h-[28px] rounded-[var(--radius-xs)] px-1.5 text-[var(--color-ink-3)] hover:text-[var(--color-danger)]"
+                          className="studio-btn-ghost min-h-[32px] rounded-[var(--radius-xs)] px-2 text-[var(--color-ink-3)] hover:text-[var(--color-danger)]"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>

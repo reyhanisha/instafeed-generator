@@ -254,15 +254,18 @@ export function DriveMediaPickerModal({
 
   return (
     <div
-      className="studio-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 backdrop-blur-xs sm:p-6"
+      className="studio-backdrop-enter fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-xs md:items-center md:p-6"
       onClick={() => {
         if (!downloading) onClose();
       }}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="studio-modal-enter flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-rule-strong)] bg-[var(--color-paper)] shadow-2xl"
+        className="studio-drawer-enter flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-t-[20px] border border-b-0 border-[var(--color-rule-strong)] bg-[var(--color-paper)] pb-[var(--safe-bottom)] shadow-2xl md:max-h-[90vh] md:rounded-[var(--radius-md)] md:border-b md:pb-0"
       >
+        <div className="flex shrink-0 justify-center pt-2.5 pb-1 md:hidden">
+          <span className="h-1 w-10 rounded-full bg-[var(--color-ink-3)]/40" aria-hidden="true" />
+        </div>
         {/* Header */}
         <header className="flex items-center justify-between gap-3 border-b border-[var(--color-rule)] bg-[var(--color-paper-2)]/70 px-4 py-3 sm:px-5">
           <div className="flex items-center gap-2.5">

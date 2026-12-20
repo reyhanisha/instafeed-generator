@@ -9,11 +9,13 @@ import {
   ImagePlus,
   Layers,
   Plus,
+  Redo2,
   RotateCcw,
   Sliders,
   Sticker,
   Trash2,
   Type,
+  Undo2,
 } from 'lucide-react';
 import { listStoredAssets, loadAllAssetImages } from '../engine/assetManager';
 import {
@@ -21,21 +23,24 @@ import {
   loadSlotsMediaImages,
   renderBannerToStage,
 } from '../engine/bannerEngine';
+import {
+  computeAlignedNodePosition,
+  computeNudgedNodePosition,
+} from '../engine/canvasHelpers';
 import { BUILTIN_FONTS, listStoredFonts } from '../engine/fontManager';
-import { MASK_SHAPE_OPTIONS } from '../engine/maskShapes';
 import {
   BACKDROP_GRADIENT_STYLES,
   ROMANTIC_TONE_PRESETS,
   getBackdropStyleCss,
 } from '../engine/romanticProps';
 import { mount3DPreview, type Preview3DController } from '../engine/threeEngine';
-import { CanvasStageSkeleton } from './StudioSkeleton';
 import { DriveMediaPickerModal } from './DriveMediaPickerModal';
+import { RichNodeInspector } from './RichNodeInspector';
+import { CanvasStageSkeleton } from './StudioSkeleton';
 import type {
   AssetRecord,
   Camera3DState,
   FontRecord,
-  MaskShapePreset,
   NodeOverride,
   PlacedAsset,
   PlacedText,
@@ -59,7 +64,7 @@ const INSPECTOR_TABS: { id: InspectorTab; label: string; icon: typeof ImagePlus 
   { id: 'teks', label: 'Teks', icon: Type },
   { id: 'seleksi', label: 'Seleksi', icon: Sliders },
   { id: 'stiker', label: 'Stiker', icon: Sticker },
-  { id: 'seam', label: 'Seam', icon: Layers },
+  { id: 'seam', label: 'Tone', icon: Layers },
 ];
 
 const SEAM_TYPES: { value: SeamType; label: string }[] = [
@@ -67,6 +72,29 @@ const SEAM_TYPES: { value: SeamType; label: string }[] = [
   { value: 'grain-fade', label: 'Grain Fade' },
   { value: 'divider-line', label: 'Divider Line' },
 ];
+
+type CanvasHistorySnapshot = Pick<
+  ProjectRecord,
+  | 'canvasOverrides'
+  | 'texts'
+  | 'placedTexts'
+  | 'placedAssets'
+  | 'seamTopConfig'
+  | 'seamBottomConfig'
+  | 'backdropStyle'
+>;
+
+function captureSnapshot(proj: ProjectRecord): CanvasHistorySnapshot {
+  return {
+    canvasOverrides: proj.canvasOverrides ? { ...proj.canvasOverrides } : {},
+    texts: proj.texts ? { ...proj.texts } : {},
+    placedTexts: proj.placedTexts ? [...proj.placedTexts] : [],
+    placedAssets: proj.placedAssets ? [...proj.placedAssets] : [],
+    seamTopConfig: { ...proj.seamTopConfig },
+    seamBottomConfig: { ...proj.seamBottomConfig },
+    backdropStyle: proj.backdropStyle,
+  };
+}
 
 export function StepCanvasEditor({
   project,
@@ -83,7 +111,12 @@ export function StepCanvasEditor({
   const loadedAssetImagesRef = useRef<Record<string, HTMLImageElement | null>>({});
   const hasRenderedStageRef = useRef(false);
   const selectedNodeIdRef = useRef<string | null>(null);
+  const latestProjectRef = useRef<ProjectRecord>(project);
+  latestProjectRef.current = project;
+  const lastHistoryPushRef = useRef<{ time: number; key: string }>({ time: 0, key: '' });
 
+  const [undoStack, setUndoStack] = useState<CanvasHistorySnapshot[]>([]);
+  const [redoStack, setRedoStack] = useState<CanvasHistorySnapshot[]>([]);
   const [showGuides, setShowGuides] = useState(true);
   const [stageScale, setStageScale] = useState(0.25);
   const [transformMode3d, setTransformMode3d] = useState<'translate' | 'rotate' | 'scale'>('translate');
@@ -203,12 +236,15 @@ export function StepCanvasEditor({
           showGuides,
           interactive: true,
           onOverrideChange: (nodeId: string, override: NodeOverride) => {
-            onChange({
-              canvasOverrides: {
-                ...(project.canvasOverrides || {}),
-                [nodeId]: override,
+            commitCanvasChange(
+              {
+                canvasOverrides: {
+                  ...(latestProjectRef.current.canvasOverrides || {}),
+                  [nodeId]: override,
+                },
               },
-            });
+              `drag:${nodeId}`
+            );
           },
         });
 
@@ -353,22 +389,72 @@ export function StepCanvasEditor({
     controller3dRef.current?.setTransformMode(transformMode3d);
   }, [transformMode3d]);
 
+  const commitCanvasChange = (patch: Partial<ProjectRecord>, coalesceKey?: string) => {
+    const now = Date.now();
+    const isCoalesced =
+      Boolean(coalesceKey) &&
+      lastHistoryPushRef.current.key === coalesceKey &&
+      now - lastHistoryPushRef.current.time < 550;
+
+    if (!isCoalesced) {
+      const snap = captureSnapshot(latestProjectRef.current);
+      setUndoStack((prev) => [...prev.slice(-24), snap]);
+      setRedoStack([]);
+      lastHistoryPushRef.current = { time: now, key: coalesceKey ?? '' };
+    }
+    onChange(patch);
+  };
+
+  const handleUndo = () => {
+    if (undoStack.length === 0) return;
+    const prev = undoStack[undoStack.length - 1];
+    const currentSnap = captureSnapshot(latestProjectRef.current);
+    setUndoStack((s) => s.slice(0, -1));
+    setRedoStack((s) => [...s.slice(-24), currentSnap]);
+    onChange(prev);
+  };
+
+  const handleRedo = () => {
+    if (redoStack.length === 0) return;
+    const next = redoStack[redoStack.length - 1];
+    const currentSnap = captureSnapshot(latestProjectRef.current);
+    setRedoStack((s) => s.slice(0, -1));
+    setUndoStack((s) => [...s.slice(-24), currentSnap]);
+    onChange(next);
+  };
+
   const updateNodeOverride = (nodeId: string, patch: Partial<NodeOverride>) => {
-    onChange({
-      canvasOverrides: {
-        ...(project.canvasOverrides || {}),
-        [nodeId]: {
-          ...(project.canvasOverrides?.[nodeId] || {}),
-          ...patch,
+    const key = `ov:${nodeId}:${Object.keys(patch).sort().join(',')}`;
+    commitCanvasChange(
+      {
+        canvasOverrides: {
+          ...(project.canvasOverrides || {}),
+          [nodeId]: {
+            ...(project.canvasOverrides?.[nodeId] || {}),
+            ...patch,
+          },
         },
       },
-    });
+      key
+    );
   };
 
   const resetSingleNode = (nodeId: string) => {
     const next = { ...(project.canvasOverrides || {}) };
     delete next[nodeId];
-    onChange({ canvasOverrides: next });
+    commitCanvasChange({ canvasOverrides: next });
+  };
+
+  const handleAlignSelectedNode = (axis: 'center-x' | 'center-y') => {
+    if (!selectedNodeId) return;
+    const pos = computeAlignedNodePosition(stageRef.current, selectedNodeId, canvasW, canvasH, axis);
+    if (pos) updateNodeOverride(selectedNodeId, pos);
+  };
+
+  const handleNudgeSelectedNode = (dx: number, dy: number) => {
+    if (!selectedNodeId) return;
+    const pos = computeNudgedNodePosition(stageRef.current, selectedNodeId, dx, dy);
+    if (pos) updateNodeOverride(selectedNodeId, pos);
   };
 
   const handleFileChange = (slotId: string, file: File | undefined) => {
@@ -391,12 +477,15 @@ export function StepCanvasEditor({
   };
 
   const handleTextChange = (fieldId: string, value: string) => {
-    onChange({
-      texts: {
-        ...(project.texts || {}),
-        [fieldId]: value,
+    commitCanvasChange(
+      {
+        texts: {
+          ...(project.texts || {}),
+          [fieldId]: value,
+        },
       },
-    });
+      `field:${fieldId}`
+    );
   };
 
   const handleAddPlacedAsset = (asset: AssetRecord) => {
@@ -411,7 +500,7 @@ export function StepCanvasEditor({
       rotation: 0,
       opacity: 1,
     };
-    onChange({
+    commitCanvasChange({
       placedAssets: [...(project.placedAssets || []), newItem],
     });
     setSelectedNodeId(`asset:${newItem.instanceId}`);
@@ -420,7 +509,7 @@ export function StepCanvasEditor({
 
   const handleRemovePlacedAsset = (nodeId: string) => {
     const instanceId = nodeId.replace(/^asset:/, '');
-    onChange({
+    commitCanvasChange({
       placedAssets: (project.placedAssets || []).filter((p) => p.instanceId !== instanceId),
     });
     setSelectedNodeId(null);
@@ -442,7 +531,7 @@ export function StepCanvasEditor({
       letterSpacing: 0,
       rotation: 0,
     };
-    onChange({
+    commitCanvasChange({
       placedTexts: [...(project.placedTexts || []), newItem],
     });
     setSelectedNodeId(`text:${newItem.id}`);
@@ -458,9 +547,25 @@ export function StepCanvasEditor({
     const existingOv = project.canvasOverrides?.[nodeKey];
     let nextOverrides = project.canvasOverrides;
 
-    if (existingOv && (patch.fontFamily !== undefined || patch.rotation !== undefined)) {
+    if (
+      existingOv &&
+      (patch.text !== undefined ||
+        patch.fontFamily !== undefined ||
+        patch.fontSize !== undefined ||
+        patch.fontStyle !== undefined ||
+        patch.fill !== undefined ||
+        patch.align !== undefined ||
+        patch.letterSpacing !== undefined ||
+        patch.rotation !== undefined)
+    ) {
       const cleanedOv = { ...existingOv };
+      if (patch.text !== undefined) delete cleanedOv.text;
       if (patch.fontFamily !== undefined) delete cleanedOv.fontFamily;
+      if (patch.fontSize !== undefined) delete cleanedOv.fontSize;
+      if (patch.fontStyle !== undefined) delete cleanedOv.fontStyle;
+      if (patch.fill !== undefined) delete cleanedOv.fill;
+      if (patch.align !== undefined) delete cleanedOv.align;
+      if (patch.letterSpacing !== undefined) delete cleanedOv.letterSpacing;
       if (patch.rotation !== undefined) delete cleanedOv.rotation;
       nextOverrides = {
         ...(project.canvasOverrides || {}),
@@ -468,10 +573,13 @@ export function StepCanvasEditor({
       };
     }
 
-    onChange({
-      placedTexts: nextTexts,
-      ...(nextOverrides !== project.canvasOverrides ? { canvasOverrides: nextOverrides } : {}),
-    });
+    commitCanvasChange(
+      {
+        placedTexts: nextTexts,
+        ...(nextOverrides !== project.canvasOverrides ? { canvasOverrides: nextOverrides } : {}),
+      },
+      `placedText:${id}:${Object.keys(patch).sort().join(',')}`
+    );
   };
 
   const handleRemovePlacedText = (idOrNodeId: string) => {
@@ -480,7 +588,7 @@ export function StepCanvasEditor({
     const nextOverrides = { ...(project.canvasOverrides || {}) };
     delete nextOverrides[nodeKey];
 
-    onChange({
+    commitCanvasChange({
       placedTexts: (project.placedTexts || []).filter((t) => t.id !== id),
       canvasOverrides: nextOverrides,
     });
@@ -490,22 +598,28 @@ export function StepCanvasEditor({
   };
 
   const updateSeam = (key: 'seamTopConfig' | 'seamBottomConfig', patch: Partial<SeamConfig>) => {
-    onChange({
-      [key]: {
-        ...project[key],
-        ...patch,
+    commitCanvasChange(
+      {
+        [key]: {
+          ...project[key],
+          ...patch,
+        },
       },
-    });
+      `seam:${key}:${Object.keys(patch).sort().join(',')}`
+    );
   };
 
   const hasOverrides = Object.keys(project.canvasOverrides || {}).length > 0;
   const selectedOverride = selectedNodeId ? project.canvasOverrides?.[selectedNodeId] || {} : {};
-  const isSlotSelected = selectedNodeId?.startsWith('slot:');
   const isTextSelected = selectedNodeId?.startsWith('text:');
   const isAssetSelected = selectedNodeId?.startsWith('asset:');
   const selectedCustomText = isTextSelected
     ? (project.placedTexts || []).find((t) => `text:${t.id}` === selectedNodeId) ?? null
     : null;
+  const selectedThemeField =
+    isTextSelected && !selectedCustomText
+      ? theme.fields.find((f) => `text:${f.id}` === selectedNodeId) ?? null
+      : null;
   const imageAssets = storedAssets.filter((a) => a.type === 'sticker_png' || a.type === 'svg');
 
   return (
@@ -683,11 +797,33 @@ export function StepCanvasEditor({
                   </button>
                 </>
               )}
+              <div className="flex items-center overflow-hidden rounded-[var(--radius-xs)] border border-[var(--color-rule)]">
+                <button
+                  type="button"
+                  disabled={undoStack.length === 0}
+                  onClick={handleUndo}
+                  aria-label="Undo perubahan kanvas"
+                  title="Undo"
+                  className="flex min-h-[30px] items-center justify-center bg-[var(--color-paper)] px-2 text-[var(--color-ink)] transition-colors hover:bg-[var(--color-paper-2)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <Undo2 className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={redoStack.length === 0}
+                  onClick={handleRedo}
+                  aria-label="Redo perubahan kanvas"
+                  title="Redo"
+                  className="flex min-h-[30px] items-center justify-center border-l border-[var(--color-rule)] bg-[var(--color-paper)] px-2 text-[var(--color-ink)] transition-colors hover:bg-[var(--color-paper-2)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <Redo2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
               {hasOverrides && (
                 <button
                   type="button"
                   onClick={() => {
-                    onChange({ canvasOverrides: {} });
+                    commitCanvasChange({ canvasOverrides: {} });
                     setSelectedNodeId(null);
                   }}
                   className="studio-btn-ghost min-h-[30px] px-2.5 py-1 text-[11px]"
@@ -714,132 +850,6 @@ export function StepCanvasEditor({
                 <span>Lanjut: Slide</span>
                 <ArrowRight className="h-3 w-3" />
               </button>
-            </div>
-          </div>
-
-          {/* Quick Tone & Gradient Mode Bar directly on Canvas */}
-          <div className="mt-2.5 space-y-2.5 rounded-[var(--radius-sm)] border border-[var(--color-rule)] bg-[var(--color-paper)] p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono-tech text-[10px] tracking-wider text-[var(--color-ink-3)] uppercase">
-                Mode Gradasi
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {BACKDROP_GRADIENT_STYLES.map((item) => {
-                  const active = (project.backdropStyle ?? 'vertical-smooth') === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => onChange({ backdropStyle: item.id })}
-                      className={`inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] border px-2 py-1 text-[10px] font-medium transition-colors cursor-pointer ${
-                        active
-                          ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/12 text-[var(--color-ink)]'
-                          : 'border-[var(--color-rule)] bg-[var(--color-paper-2)]/50 text-[var(--color-ink-2)] hover:border-[var(--color-rule-strong)]'
-                      }`}
-                    >
-                      <span
-                        className="h-3.5 w-3.5 shrink-0 rounded-[3px] border border-[var(--color-rule-strong)]"
-                        style={{
-                          background: getBackdropStyleCss(
-                            item.id,
-                            project.seamTopConfig.color,
-                            project.seamBottomConfig.color
-                          ),
-                        }}
-                      />
-                      <span>{item.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-rule)] pt-2">
-              <span className="font-mono-tech text-[10px] tracking-wider text-[var(--color-ink-3)] uppercase">
-                Tone Warna
-              </span>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {ROMANTIC_TONE_PRESETS.map((preset) => {
-                    const active =
-                      preset.topColor.toLowerCase() === project.seamTopConfig.color.toLowerCase() &&
-                      preset.bottomColor.toLowerCase() === project.seamBottomConfig.color.toLowerCase();
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        title={preset.label}
-                        onClick={() =>
-                          onChange({
-                            seamTopConfig: { ...project.seamTopConfig, color: preset.topColor },
-                            seamBottomConfig: {
-                              ...project.seamBottomConfig,
-                              color: preset.bottomColor,
-                            },
-                          })
-                        }
-                        className={`h-5 w-5 rounded-[4px] border transition-transform cursor-pointer ${
-                          active
-                            ? 'scale-110 border-[var(--color-accent)] ring-2 ring-[var(--color-accent)]/35'
-                            : 'border-[var(--color-rule-strong)] hover:scale-105'
-                        }`}
-                        style={{
-                          background: `linear-gradient(to bottom, ${preset.topColor}, ${preset.bottomColor})`,
-                        }}
-                      />
-                    );
-                  })}
-                </div>
-
-                <span className="h-4 w-px bg-[var(--color-rule)]" aria-hidden="true" />
-
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="color"
-                    aria-label="Warna Atas"
-                    title="Warna Atas"
-                    value={project.seamTopConfig.color}
-                    onChange={(e) =>
-                      onChange({
-                        seamTopConfig: { ...project.seamTopConfig, color: e.target.value },
-                      })
-                    }
-                    className="h-6 w-6 cursor-pointer rounded-[4px] border border-[var(--color-rule)] bg-transparent p-0"
-                  />
-                  <input
-                    type="color"
-                    aria-label="Warna Bawah"
-                    title="Warna Bawah"
-                    value={project.seamBottomConfig.color}
-                    onChange={(e) =>
-                      onChange({
-                        seamBottomConfig: { ...project.seamBottomConfig, color: e.target.value },
-                      })
-                    }
-                    className="h-6 w-6 cursor-pointer rounded-[4px] border border-[var(--color-rule)] bg-transparent p-0"
-                  />
-                  <button
-                    type="button"
-                    title="Tukar Warna Atas & Bawah"
-                    onClick={() =>
-                      onChange({
-                        seamTopConfig: {
-                          ...project.seamTopConfig,
-                          color: project.seamBottomConfig.color,
-                        },
-                        seamBottomConfig: {
-                          ...project.seamBottomConfig,
-                          color: project.seamTopConfig.color,
-                        },
-                      })
-                    }
-                    className="studio-btn-ghost min-h-[24px] rounded-[4px] px-1.5 py-0.5 text-[10px]"
-                  >
-                    <ArrowUpDown className="h-3 w-3" />
-                  </button>
-                </div>
-              </div>
             </div>
           </div>
         </div>
@@ -998,10 +1008,10 @@ export function StepCanvasEditor({
                       </div>
 
                       <textarea
-                        rows={2}
+                        rows={3}
                         value={item.text}
                         onChange={(e) => handleUpdatePlacedText(item.id, { text: e.target.value })}
-                        className="studio-input resize-y p-2 text-xs"
+                        className="studio-input min-h-[88px] resize-y"
                       />
 
                       <div className="grid grid-cols-2 gap-1.5">
@@ -1129,20 +1139,29 @@ export function StepCanvasEditor({
                   </p>
 
                   {theme.fields.map((field) => (
-                    <label key={field.id} className="block space-y-1">
-                      <span className="flex items-center justify-between text-xs font-medium text-[var(--color-ink-2)]">
-                        <span>{field.label}</span>
-                        <span className="font-mono-tech text-[10px] text-[var(--color-ink-3)]">
-                          {field.id}
+                    <div key={field.id} className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-[var(--color-ink-2)]">
+                          {field.label}
                         </span>
-                      </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedNodeId(`text:${field.id}`);
+                            setActiveInspectorTab('seleksi');
+                          }}
+                          className="studio-btn-ghost min-h-[26px] rounded-[var(--radius-xs)] px-2 py-0.5 text-[10px]"
+                        >
+                          Edit Gaya
+                        </button>
+                      </div>
                       <input
                         type="text"
                         value={project.texts?.[field.id] ?? field.default}
                         onChange={(e) => handleTextChange(field.id, e.target.value)}
                         className="studio-input"
                       />
-                    </label>
+                    </div>
                   ))}
                 </div>
               )}
@@ -1150,297 +1169,41 @@ export function StepCanvasEditor({
           )}
 
           {activeInspectorTab === 'seleksi' && (
-            <div className="space-y-4">
-              {!selectedNodeId ? (
-                <div className="border border-dashed border-[var(--color-rule-strong)] bg-[var(--color-paper-2)]/40 p-6 text-center">
-                  <p className="text-xs font-medium text-[var(--color-ink-2)]">
-                    Belum ada elemen terpilih.
-                  </p>
-                  <p className="mt-1 text-[11px] text-[var(--color-ink-3)]">
-                    Klik foto, teks, atau stiker di atas kanvas untuk mengatur zoom, mask, font, atau rotasi.
-                  </p>
-                </div>
-              ) : (
-                <>
-                  <div className="flex items-center justify-between gap-2 border-b border-[var(--color-rule)] pb-2.5">
-                    <span className="font-mono-tech truncate text-xs font-medium text-[var(--color-accent)]">
-                      {selectedNodeId}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      {(isAssetSelected || selectedCustomText) && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            isAssetSelected
-                              ? handleRemovePlacedAsset(selectedNodeId)
-                              : handleRemovePlacedText(selectedNodeId)
-                          }
-                          aria-label="Hapus elemen terpilih"
-                          className="studio-btn-primary min-h-[28px] px-2 py-1 text-[11px]"
-                          data-state="error"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => resetSingleNode(selectedNodeId)}
-                        className="studio-btn-ghost min-h-[28px] px-2 py-1 text-[11px]"
-                      >
-                        Reset
-                      </button>
-                    </div>
-                  </div>
-
-                  {isSlotSelected && (
-                    <div className="space-y-3.5">
-                      <label className="block space-y-1 text-xs">
-                        <span className="flex justify-between text-[var(--color-ink-2)]">
-                          <span>Zoom Foto</span>
-                          <span className="font-mono-tech">
-                            {(selectedOverride.photoScale ?? 1).toFixed(2)}×
-                          </span>
-                        </span>
-                        <input
-                          type="range"
-                          min={1}
-                          max={3}
-                          step={0.05}
-                          value={selectedOverride.photoScale ?? 1}
-                          onChange={(e) =>
-                            updateNodeOverride(selectedNodeId, {
-                              photoScale: Number(e.target.value),
-                            })
-                          }
-                          className="w-full accent-[var(--color-accent)]"
-                        />
-                      </label>
-
-                      <label className="block space-y-1 text-xs">
-                        <span className="flex justify-between text-[var(--color-ink-2)]">
-                          <span>Geser X</span>
-                          <span className="font-mono-tech">{selectedOverride.photoOffsetX ?? 0}%</span>
-                        </span>
-                        <input
-                          type="range"
-                          min={-50}
-                          max={50}
-                          step={1}
-                          value={selectedOverride.photoOffsetX ?? 0}
-                          onChange={(e) =>
-                            updateNodeOverride(selectedNodeId, {
-                              photoOffsetX: Number(e.target.value),
-                            })
-                          }
-                          className="w-full accent-[var(--color-accent)]"
-                        />
-                      </label>
-
-                      <label className="block space-y-1 text-xs">
-                        <span className="flex justify-between text-[var(--color-ink-2)]">
-                          <span>Geser Y</span>
-                          <span className="font-mono-tech">{selectedOverride.photoOffsetY ?? 0}%</span>
-                        </span>
-                        <input
-                          type="range"
-                          min={-50}
-                          max={50}
-                          step={1}
-                          value={selectedOverride.photoOffsetY ?? 0}
-                          onChange={(e) =>
-                            updateNodeOverride(selectedNodeId, {
-                              photoOffsetY: Number(e.target.value),
-                            })
-                          }
-                          className="w-full accent-[var(--color-accent)]"
-                        />
-                      </label>
-
-                      <div className="space-y-1.5">
-                        <span className="block text-xs text-[var(--color-ink-2)]">Bentuk Mask</span>
-                        <div className="grid grid-cols-2 gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateNodeOverride(selectedNodeId, { maskShape: undefined })
-                            }
-                            className={`border px-2 py-1.5 text-left text-[11px] font-medium transition-colors cursor-pointer ${
-                              !selectedOverride.maskShape
-                                ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/12 text-[var(--color-ink)]'
-                                : 'border-[var(--color-rule)] text-[var(--color-ink-2)] hover:border-[var(--color-rule-strong)]'
-                            }`}
-                          >
-                            Default Tema
-                          </button>
-                          {MASK_SHAPE_OPTIONS.map((opt) => {
-                            const active = selectedOverride.maskShape === opt.value;
-                            return (
-                              <button
-                                key={opt.value}
-                                type="button"
-                                onClick={() =>
-                                  updateNodeOverride(selectedNodeId, {
-                                    maskShape: opt.value as MaskShapePreset,
-                                  })
-                                }
-                                className={`border px-2 py-1.5 text-left text-[11px] font-medium transition-colors cursor-pointer ${
-                                  active
-                                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/12 text-[var(--color-ink)]'
-                                    : 'border-[var(--color-rule)] text-[var(--color-ink-2)] hover:border-[var(--color-rule-strong)]'
-                                }`}
-                              >
-                                {opt.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {isTextSelected && (
-                    <div className="space-y-3.5">
-                      {selectedCustomText && (
-                        <>
-                          <label className="block space-y-1 text-xs">
-                            <span className="text-[var(--color-ink-2)]">Isi Teks</span>
-                            <textarea
-                              rows={2}
-                              value={selectedCustomText.text}
-                              onChange={(e) =>
-                                handleUpdatePlacedText(selectedCustomText.id, {
-                                  text: e.target.value,
-                                })
-                              }
-                              className="studio-input resize-y p-2 text-xs"
-                            />
-                          </label>
-
-                          <div className="grid grid-cols-2 gap-2">
-                            <label className="block space-y-1 text-xs">
-                              <span className="text-[var(--color-ink-2)]">Warna</span>
-                              <input
-                                type="color"
-                                value={selectedCustomText.fill}
-                                onChange={(e) =>
-                                  handleUpdatePlacedText(selectedCustomText.id, {
-                                    fill: e.target.value,
-                                  })
-                                }
-                                className="h-9 w-full cursor-pointer border border-[var(--color-rule)] bg-transparent p-0.5"
-                              />
-                            </label>
-
-                            <label className="block space-y-1 text-xs">
-                              <span className="text-[var(--color-ink-2)]">
-                                Ukuran ({selectedCustomText.fontSize}px)
-                              </span>
-                              <input
-                                type="range"
-                                min={20}
-                                max={140}
-                                step={2}
-                                value={selectedCustomText.fontSize}
-                                onChange={(e) =>
-                                  handleUpdatePlacedText(selectedCustomText.id, {
-                                    fontSize: Number(e.target.value),
-                                  })
-                                }
-                                className="mt-2.5 w-full accent-[var(--color-accent)]"
-                              />
-                            </label>
-                          </div>
-                        </>
-                      )}
-
-                      <label className="block space-y-1 text-xs">
-                        <span className="text-[var(--color-ink-2)]">Font Family</span>
-                        <select
-                          value={
-                            selectedCustomText
-                              ? selectedOverride.fontFamily ?? selectedCustomText.fontFamily
-                              : selectedOverride.fontFamily ?? ''
-                          }
-                          onChange={(e) => {
-                            if (selectedCustomText) {
-                              handleUpdatePlacedText(selectedCustomText.id, {
-                                fontFamily: e.target.value || BUILTIN_FONTS[1].familyName,
-                              });
-                            } else {
-                              updateNodeOverride(selectedNodeId, {
-                                fontFamily: e.target.value || undefined,
-                              });
-                            }
-                          }}
-                          className="studio-input"
-                        >
-                          {!selectedCustomText && <option value="">Default Tema</option>}
-                          {BUILTIN_FONTS.map((bf) => (
-                            <option key={bf.id} value={bf.familyName}>
-                              {bf.label} ({bf.category})
-                            </option>
-                          ))}
-                          {storedFonts.map((cf) => (
-                            <option key={cf.id} value={`"${cf.familyName}", serif`}>
-                              {cf.familyName} (Custom)
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-
-                      <label className="block space-y-1 text-xs">
-                        <span className="flex justify-between text-[var(--color-ink-2)]">
-                          <span>Rotasi</span>
-                          <span className="font-mono-tech">
-                            {selectedOverride.rotation ?? selectedCustomText?.rotation ?? 0}°
-                          </span>
-                        </span>
-                        <input
-                          type="range"
-                          min={-45}
-                          max={45}
-                          step={1}
-                          value={selectedOverride.rotation ?? selectedCustomText?.rotation ?? 0}
-                          onChange={(e) => {
-                            const nextRot = Number(e.target.value);
-                            if (selectedCustomText) {
-                              handleUpdatePlacedText(selectedCustomText.id, { rotation: nextRot });
-                            } else {
-                              updateNodeOverride(selectedNodeId, { rotation: nextRot });
-                            }
-                          }}
-                          className="w-full accent-[var(--color-accent)]"
-                        />
-                      </label>
-                    </div>
-                  )}
-
-                  {isAssetSelected && (
-                    <label className="block space-y-1 text-xs">
-                      <span className="flex justify-between text-[var(--color-ink-2)]">
-                        <span>Opasitas Stiker</span>
-                        <span className="font-mono-tech">
-                          {Math.round((selectedOverride.opacity ?? 1) * 100)}%
-                        </span>
-                      </span>
-                      <input
-                        type="range"
-                        min={0.1}
-                        max={1}
-                        step={0.05}
-                        value={selectedOverride.opacity ?? 1}
-                        onChange={(e) =>
-                          updateNodeOverride(selectedNodeId, {
-                            opacity: Number(e.target.value),
-                          })
-                        }
-                        className="w-full accent-[var(--color-accent)]"
-                      />
-                    </label>
-                  )}
-                </>
-              )}
-            </div>
+            <RichNodeInspector
+              selectedNodeId={selectedNodeId}
+              override={selectedOverride}
+              onUpdateOverride={(patch) => {
+                if (selectedNodeId) updateNodeOverride(selectedNodeId, patch);
+              }}
+              onResetNode={() => {
+                if (selectedNodeId) resetSingleNode(selectedNodeId);
+              }}
+              customText={selectedCustomText}
+              onUpdateCustomText={(patch) => {
+                if (selectedCustomText) handleUpdatePlacedText(selectedCustomText.id, patch);
+              }}
+              onRemoveCustomText={() => {
+                if (selectedCustomText) handleRemovePlacedText(selectedCustomText.id);
+              }}
+              themeFieldLabel={selectedThemeField?.label}
+              themeFieldValue={
+                selectedThemeField
+                  ? project.texts?.[selectedThemeField.id] ?? selectedThemeField.default
+                  : undefined
+              }
+              onUpdateThemeField={
+                selectedThemeField
+                  ? (val) => handleTextChange(selectedThemeField.id, val)
+                  : undefined
+              }
+              isSticker={Boolean(isAssetSelected)}
+              onRemoveSticker={() => {
+                if (selectedNodeId) handleRemovePlacedAsset(selectedNodeId);
+              }}
+              onAlignNode={handleAlignSelectedNode}
+              onNudgeNode={handleNudgeSelectedNode}
+              storedFonts={storedFonts}
+            />
           )}
 
           {activeInspectorTab === 'stiker' && (
@@ -1539,9 +1302,9 @@ export function StepCanvasEditor({
 
           {activeInspectorTab === 'seam' && (
             <div className="space-y-4">
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 <p className="font-mono-tech text-[10px] tracking-wider text-[var(--color-ink-3)] uppercase">
-                  Efek Gradasi Latar
+                  Mode Gradasi Latar ({BACKDROP_GRADIENT_STYLES.length} Gaya)
                 </p>
                 <div className="grid grid-cols-2 gap-1.5">
                   {BACKDROP_GRADIENT_STYLES.map((item) => {
@@ -1551,14 +1314,14 @@ export function StepCanvasEditor({
                         key={item.id}
                         type="button"
                         onClick={() => onChange({ backdropStyle: item.id })}
-                        className={`flex items-center gap-2 rounded-[var(--radius-xs)] border px-2 py-1.5 text-left text-[11px] transition-colors cursor-pointer ${
+                        className={`flex min-h-[38px] items-center gap-2 rounded-[var(--radius-xs)] border px-2 py-1.5 text-left text-[11px] transition-colors cursor-pointer ${
                           active
-                            ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/10 font-medium text-[var(--color-ink)]'
+                            ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/12 font-semibold text-[var(--color-ink)]'
                             : 'border-[var(--color-rule)] bg-[var(--color-paper-2)]/40 text-[var(--color-ink-2)] hover:border-[var(--color-rule-strong)]'
                         }`}
                       >
                         <span
-                          className="h-4 w-4 shrink-0 rounded-[4px] border border-[var(--color-rule-strong)]"
+                          className="h-5 w-5 shrink-0 rounded-[4px] border border-[var(--color-rule-strong)]"
                           style={{
                             background: getBackdropStyleCss(
                               item.id,
@@ -1574,35 +1337,66 @@ export function StepCanvasEditor({
                 </div>
               </div>
 
-              <div className="space-y-1.5 border-t border-[var(--color-rule)] pt-3">
-                <p className="font-mono-tech text-[10px] tracking-wider text-[var(--color-ink-3)] uppercase">
-                  Preset Tone Romantis
-                </p>
-                <div className="grid grid-cols-1 gap-1.5">
-                  {ROMANTIC_TONE_PRESETS.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() =>
-                        onChange({
-                          seamTopConfig: { ...project.seamTopConfig, color: preset.topColor },
-                          seamBottomConfig: {
-                            ...project.seamBottomConfig,
-                            color: preset.bottomColor,
-                          },
-                        })
-                      }
-                      className="studio-btn-ghost min-h-[32px] justify-start gap-2 px-2.5 py-1 text-[11px]"
-                    >
-                      <span
-                        className="h-3.5 w-3.5 shrink-0 border border-[var(--color-rule-strong)]"
-                        style={{
-                          background: `linear-gradient(to bottom, ${preset.topColor}, ${preset.bottomColor})`,
-                        }}
-                      />
-                      <span className="truncate">{preset.label}</span>
-                    </button>
-                  ))}
+              <div className="space-y-2 border-t border-[var(--color-rule)] pt-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-mono-tech text-[10px] tracking-wider text-[var(--color-ink-3)] uppercase">
+                    Preset Tone Warna
+                  </p>
+                  <button
+                    type="button"
+                    title="Tukar Warna Atas & Bawah"
+                    onClick={() =>
+                      onChange({
+                        seamTopConfig: {
+                          ...project.seamTopConfig,
+                          color: project.seamBottomConfig.color,
+                        },
+                        seamBottomConfig: {
+                          ...project.seamBottomConfig,
+                          color: project.seamTopConfig.color,
+                        },
+                      })
+                    }
+                    className="studio-btn-ghost min-h-[26px] rounded-[var(--radius-xs)] px-2 py-0.5 text-[10px]"
+                  >
+                    <ArrowUpDown className="h-3 w-3" />
+                    <span>Tukar</span>
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {ROMANTIC_TONE_PRESETS.map((preset) => {
+                    const active =
+                      preset.topColor.toLowerCase() === project.seamTopConfig.color.toLowerCase() &&
+                      preset.bottomColor.toLowerCase() === project.seamBottomConfig.color.toLowerCase();
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() =>
+                          onChange({
+                            seamTopConfig: { ...project.seamTopConfig, color: preset.topColor },
+                            seamBottomConfig: {
+                              ...project.seamBottomConfig,
+                              color: preset.bottomColor,
+                            },
+                          })
+                        }
+                        className={`flex min-h-[34px] items-center justify-start gap-2 rounded-[var(--radius-xs)] border px-2 py-1 text-left text-[11px] cursor-pointer ${
+                          active
+                            ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/10 font-semibold text-[var(--color-ink)]'
+                            : 'border-[var(--color-rule)] bg-[var(--color-paper-2)]/40 text-[var(--color-ink-2)] hover:border-[var(--color-rule-strong)]'
+                        }`}
+                      >
+                        <span
+                          className="h-4 w-4 shrink-0 rounded-[4px] border border-[var(--color-rule-strong)]"
+                          style={{
+                            background: `linear-gradient(to bottom, ${preset.topColor}, ${preset.bottomColor})`,
+                          }}
+                        />
+                        <span className="truncate">{preset.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -1616,7 +1410,7 @@ export function StepCanvasEditor({
                 return (
                   <div
                     key={item.key}
-                    className="space-y-2.5 border border-[var(--color-rule)] bg-[var(--color-paper-2)]/50 p-3"
+                    className="space-y-2.5 rounded-[var(--radius-xs)] border border-[var(--color-rule)] bg-[var(--color-paper-2)]/50 p-3"
                   >
                     <p className="text-xs font-semibold text-[var(--color-ink)]">{item.label}</p>
                     <div className="flex items-center gap-2">
@@ -1624,7 +1418,7 @@ export function StepCanvasEditor({
                         type="color"
                         value={cfg.color}
                         onChange={(e) => updateSeam(item.key, { color: e.target.value })}
-                        className="h-9 w-10 cursor-pointer border border-[var(--color-rule)] bg-transparent p-0.5"
+                        className="h-9 w-10 shrink-0 cursor-pointer rounded-[var(--radius-xs)] border border-[var(--color-rule)] bg-transparent p-0.5"
                       />
                       <input
                         type="text"
@@ -1646,6 +1440,21 @@ export function StepCanvasEditor({
                         </option>
                       ))}
                     </select>
+                    <label className="block space-y-1 text-xs">
+                      <span className="flex justify-between text-[var(--color-ink-2)]">
+                        <span>Tinggi Kabut / Seam</span>
+                        <span className="font-mono-tech">{cfg.height || 180}px</span>
+                      </span>
+                      <input
+                        type="range"
+                        min={60}
+                        max={400}
+                        step={10}
+                        value={cfg.height || 180}
+                        onChange={(e) => updateSeam(item.key, { height: Number(e.target.value) })}
+                        className="w-full accent-[var(--color-accent)]"
+                      />
+                    </label>
                   </div>
                 );
               })}

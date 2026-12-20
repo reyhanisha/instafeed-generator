@@ -207,15 +207,48 @@ export function createCanvasHelpers(options: HelperRuntimeOptions): BannerHelper
         const offsetX = (config.width - drawW) / 2 + panX;
         const offsetY = (config.height - drawH) / 2 + panY;
 
-        group.add(
-          new Konva.Image({
-            image: img,
-            x: offsetX,
-            y: offsetY,
-            width: drawW,
-            height: drawH,
-          })
-        );
+        const imgNode = new Konva.Image({
+          image: img,
+          x: offsetX,
+          y: offsetY,
+          width: drawW,
+          height: drawH,
+        });
+
+        const hasBrightness = typeof ov.brightness === 'number' && ov.brightness !== 0;
+        const hasContrast = typeof ov.contrast === 'number' && ov.contrast !== 0;
+        const hasSaturation = typeof ov.saturation === 'number' && ov.saturation !== 0;
+        const hasBlur = typeof ov.blurRadius === 'number' && ov.blurRadius > 0;
+
+        if (hasBrightness || hasContrast || hasSaturation || hasBlur) {
+          const filters: typeof Konva.Filters.Brighten[] = [];
+          if (hasBrightness && Konva.Filters?.Brighten) {
+            filters.push(Konva.Filters.Brighten);
+            imgNode.brightness(ov.brightness!);
+          }
+          if (hasContrast && Konva.Filters?.Contrast) {
+            filters.push(Konva.Filters.Contrast);
+            imgNode.contrast(ov.contrast!);
+          }
+          if (hasSaturation && Konva.Filters?.HSL) {
+            filters.push(Konva.Filters.HSL);
+            imgNode.saturation(ov.saturation!);
+          }
+          if (hasBlur && Konva.Filters?.Blur) {
+            filters.push(Konva.Filters.Blur);
+            imgNode.blurRadius(ov.blurRadius!);
+          }
+          if (filters.length > 0) {
+            imgNode.filters(filters);
+            try {
+              imgNode.cache({ pixelRatio: 1 });
+            } catch {
+              // Skip cache in headless/mocked environments
+            }
+          }
+        }
+
+        group.add(imgNode);
       } else {
         group.add(
           new Konva.Rect({
@@ -252,21 +285,36 @@ export function createCanvasHelpers(options: HelperRuntimeOptions): BannerHelper
       const nodeId = `text:${config.id}`;
       const ov = overrides[nodeId] || {};
 
+      const resolvedShadowColor =
+        ov.shadowColor !== undefined ? ov.shadowColor : config.shadowColor;
+      const resolvedShadowBlur =
+        ov.shadowBlur !== undefined ? ov.shadowBlur : config.shadowBlur ?? 0;
+
       const textNode = new Konva.Text({
         id: nodeId,
         name: nodeId,
         x: config.x,
         y: config.y,
         width: config.width,
-        text: config.text,
-        fontSize: config.fontSize,
+        text: ov.text ?? config.text,
+        fontSize: ov.fontSize ?? config.fontSize,
         fontFamily: ov.fontFamily ?? config.fontFamily ?? 'Georgia, "Times New Roman", serif',
-        fontStyle: config.fontStyle ?? 'normal',
-        fill: config.fill,
-        align: config.align ?? 'left',
-        letterSpacing: config.letterSpacing ?? 0,
-        lineHeight: config.lineHeight ?? 1.2,
+        fontStyle: ov.fontStyle ?? config.fontStyle ?? 'normal',
+        fill: ov.fill ?? config.fill,
+        align: ov.align ?? config.align ?? 'left',
+        letterSpacing: ov.letterSpacing ?? config.letterSpacing ?? 0,
+        lineHeight: ov.lineHeight ?? config.lineHeight ?? 1.2,
         rotation: config.rotation ?? 0,
+        stroke: ov.stroke ?? config.stroke,
+        strokeWidth: ov.strokeWidth ?? config.strokeWidth ?? 0,
+        textDecoration: ov.textDecoration ?? '',
+        ...(resolvedShadowColor && resolvedShadowColor !== 'none'
+          ? {
+              shadowColor: resolvedShadowColor,
+              shadowBlur: resolvedShadowBlur,
+              shadowOffsetY: resolvedShadowBlur > 0 ? Math.max(2, Math.round(resolvedShadowBlur * 0.25)) : 0,
+            }
+          : {}),
       });
 
       bindOverride(textNode, nodeId);
@@ -468,4 +516,42 @@ export function createCanvasHelpers(options: HelperRuntimeOptions): BannerHelper
   };
 
   return helpers;
+}
+
+export function computeAlignedNodePosition(
+  stage: Konva.Stage | null,
+  nodeId: string,
+  canvasWidth: number,
+  canvasHeight: number,
+  axis: 'center-x' | 'center-y'
+): { x?: number; y?: number } | null {
+  if (!stage) return null;
+  const target = stage.findOne(`#${nodeId}`);
+  if (!target) return null;
+  const scale = stage.scaleX() || 1;
+  const rect = target.getClientRect({ skipShadow: true });
+  const left = rect.x / scale;
+  const top = rect.y / scale;
+  const w = rect.width / scale;
+  const h = rect.height / scale;
+
+  if (axis === 'center-x') {
+    return { x: Math.round(target.x() + (canvasWidth / 2 - (left + w / 2))) };
+  }
+  return { y: Math.round(target.y() + (canvasHeight / 2 - (top + h / 2))) };
+}
+
+export function computeNudgedNodePosition(
+  stage: Konva.Stage | null,
+  nodeId: string,
+  dx: number,
+  dy: number
+): { x: number; y: number } | null {
+  if (!stage) return null;
+  const target = stage.findOne(`#${nodeId}`);
+  if (!target) return null;
+  return {
+    x: Math.round(target.x() + dx),
+    y: Math.round(target.y() + dy),
+  };
 }

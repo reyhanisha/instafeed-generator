@@ -82,21 +82,100 @@ export const couplePhotoboothTheme: ThemePlugin = {
       width,
       height,
       seamTop?.color ?? seamColor,
-      seamBottom?.color ?? '#93C5FD'
+      seamBottom?.color ?? '#93C5FD',
+      {
+        spotlightX: 0.5,
+        spotlightY: 0.45,
+      }
     );
+
+    drawPixelCornerAccents(layer, width, height, {
+      primaryColor: '#FFFFFF',
+      secondaryColor: '#60A5FA',
+      inset: 42,
+      pixelSize: 7,
+    });
+
+    // White Photobooth single-pose card matching cover Life4Cut strip
+    const cardX = 154;
+    const cardY = 136;
+    const cardW = width - 308;
+    const cardH = height - 282;
+    const rotation = -1.2;
+    const pad = 28;
+    const footerH = 88;
+
+    const card = new Konva.Group({
+      x: cardX,
+      y: cardY,
+      rotation,
+      listening: false,
+    });
+    card.add(
+      new Konva.Rect({
+        x: 0,
+        y: 0,
+        width: cardW,
+        height: cardH,
+        cornerRadius: 18,
+        fill: '#F8FAFC',
+        shadowColor: 'rgba(28, 38, 66, 0.14)',
+        shadowBlur: 28,
+        shadowOffsetY: 12,
+      })
+    );
+    card.add(
+      new Konva.Text({
+        x: pad,
+        y: cardH - 60,
+        width: cardW - pad * 2,
+        text: '♡   ✦   ♡',
+        fontSize: 34,
+        fontFamily: '"Caveat", cursive, Georgia, serif',
+        fill: '#475569',
+        align: 'center',
+      })
+    );
+    layer.add(card);
+
+    const rad = (rotation * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const worldX = cardX + pad * cos - pad * sin;
+    const worldY = cardY + pad * sin + pad * cos;
 
     const node = helpers.drawPhotoSlot(layer, {
       id: 'slide_photo',
-      x: 96,
-      y: 140,
-      width: width - 192,
-      height: height - 280,
-      maskShape: 'pill',
+      x: worldX,
+      y: worldY,
+      width: cardW - pad * 2,
+      height: cardH - pad - footerH,
+      cornerRadius: 12,
+      rotation,
       placeholderLabel: '',
+      fillColor: '#EFF4FA',
+      strokeColor: '#CBD5E1',
     });
 
-    drawPixelSprite(layer, 'camera', { x: 162, y: 142, pixelSize: 8, rotation: -6 });
-    drawPixelSprite(layer, 'star', { x: width - 154, y: height - 144, pixelSize: 8, rotation: 8 });
+    drawPixelWashiStrip(layer, {
+      x: width / 2,
+      y: 134,
+      cols: 16,
+      rows: 3,
+      pixelSize: 8,
+      rotation,
+      colorA: '#3B82F6',
+      colorB: '#DBEAFE',
+    });
+
+    drawPixelSprite(layer, 'cloud', { x: 108, y: 248, pixelSize: 8, rotation: -6 });
+    drawPixelSprite(layer, 'camera', { x: width - 106, y: 274, pixelSize: 8, rotation: 8 });
+    drawPixelSprite(layer, 'heart', { x: 104, y: 560, pixelSize: 8, rotation: -12 });
+    drawPixelSprite(layer, 'star', { x: width - 102, y: 610, pixelSize: 8, rotation: 10 });
+    drawPixelSprite(layer, 'flower', { x: 110, y: 900, pixelSize: 8, rotation: 6 });
+    drawPixelSprite(layer, 'bow', { x: width - 106, y: 930, pixelSize: 8, rotation: -8 });
+    drawPixelSprite(layer, 'sparkle', { x: 144, y: height - 110, pixelSize: 8, rotation: 5 });
+    drawPixelSprite(layer, 'heart', { x: width - 140, y: height - 110, pixelSize: 8, rotation: 10 });
 
     konvaStage.add(layer);
     layer.draw();

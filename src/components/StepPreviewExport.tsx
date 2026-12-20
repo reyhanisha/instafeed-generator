@@ -16,6 +16,7 @@ import {
   exportSingleCoverPng,
   sanitizeFolderName,
 } from '../engine/exportService';
+import { triggerHaptic } from '../engine/haptics';
 import { renderPhotoSlideToPngBlob } from '../engine/slideRenderer';
 import type { ProjectRecord, ThemePlugin } from '../types/studio';
 import { StudioSegmentedControl } from './StudioFormControls';
@@ -171,7 +172,12 @@ export function StepPreviewExport({ project, theme }: StepPreviewExportProps) {
           const renderedBlob = await renderPhotoSlideToPngBlob(
             slide,
             theme,
-            project.seamBottomConfig.color
+            project.seamBottomConfig.color,
+            {
+              seamTop: project.seamTopConfig,
+              seamBottom: project.seamBottomConfig,
+              backdropStyle: project.backdropStyle,
+            }
           );
           if (cancelled) return;
           const url = URL.createObjectURL(renderedBlob);
@@ -225,7 +231,9 @@ export function StepPreviewExport({ project, theme }: StepPreviewExportProps) {
     loadingPreview,
     project.slides,
     project.format,
-    project.seamBottomConfig.color,
+    project.seamTopConfig,
+    project.seamBottomConfig,
+    project.backdropStyle,
     theme,
     activeCarouselFeed,
   ]);
@@ -250,7 +258,8 @@ export function StepPreviewExport({ project, theme }: StepPreviewExportProps) {
     setExportError(null);
     try {
       const res = await exportProjectAsZip(project, theme);
-      setExportStatus(`Berhasil mengekspor ${res.fileCount} file ke ${res.folderName}.zip`);
+      triggerHaptic('medium');
+      setExportStatus(`Berhasil mengekspor ${res.fileCount} file ke ${res.savedLocation}`);
     } catch (err) {
       setExportError(err instanceof Error ? err.message : 'Gagal mengekspor proyek.');
     } finally {
@@ -263,8 +272,9 @@ export function StepPreviewExport({ project, theme }: StepPreviewExportProps) {
     setExportStatus(null);
     setExportError(null);
     try {
-      const fileName = await exportSingleCoverPng(project, theme);
-      setExportStatus(`Berhasil mengunduh ${fileName} (1080×1350 bersih metadata)`);
+      const savedPath = await exportSingleCoverPng(project, theme);
+      triggerHaptic('medium');
+      setExportStatus(`Berhasil menyimpan ${savedPath} (1080×1350 bersih metadata)`);
     } catch (err) {
       setExportError(err instanceof Error ? err.message : 'Gagal mengunduh PNG.');
     } finally {

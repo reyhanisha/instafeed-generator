@@ -74,10 +74,16 @@ export const couplePhotoboothTheme: ThemePlugin = {
     layer.draw();
     return nodes;
   },
-  renderSlide(stage, { width, height, seamColor, helpers }) {
+  renderSlide(stage, { width, height, seamColor, seamTop, seamBottom, helpers }) {
     const konvaStage = stage as Konva.Stage;
     const layer = new Konva.Layer();
-    helpers.drawRomanticBackdrop(layer, width, height, seamColor, '#60A5FA');
+    helpers.drawRomanticBackdrop(
+      layer,
+      width,
+      height,
+      seamTop?.color ?? seamColor,
+      seamBottom?.color ?? '#93C5FD'
+    );
 
     const node = helpers.drawPhotoSlot(layer, {
       id: 'slide_photo',

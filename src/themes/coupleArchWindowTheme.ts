@@ -92,10 +92,16 @@ export const coupleArchWindowTheme: ThemePlugin = {
     layer.draw();
     return nodes;
   },
-  renderSlide(stage, { width, height, seamColor, helpers }) {
+  renderSlide(stage, { width, height, seamColor, seamTop, seamBottom, helpers }) {
     const konvaStage = stage as Konva.Stage;
     const layer = new Konva.Layer();
-    helpers.drawRomanticBackdrop(layer, width, height, seamColor, '#2563EB');
+    helpers.drawRomanticBackdrop(
+      layer,
+      width,
+      height,
+      seamTop?.color ?? seamColor,
+      seamBottom?.color ?? '#3B82F6'
+    );
 
     const node = helpers.drawPhotoSlot(layer, {
       id: 'slide_photo',

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { pruneRemovedBuiltInThemeRecords } from '../db/studioDb';
 import { getFormatSpec } from '../engine/bannerEngine';
+import { saveBlobToDevice } from '../engine/nativeExport';
 import {
   BACKDROP_GRADIENT_STYLES,
   ROMANTIC_TONE_PRESETS,
@@ -237,14 +238,12 @@ export function ThemeManagerView({ onThemesChanged, onUseTheme }: ThemeManagerVi
 
   const handleDownloadJs = (rec: ThemeRecord) => {
     const blob = new Blob([rec.code], { type: 'application/javascript' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${rec.id}.js`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    void saveBlobToDevice(blob, `${rec.id}.js`, {
+      subfolder: 'Themes',
+      dialogTitle: `Simpan ${rec.id}.js`,
+    }).then((res) => {
+      setStatus(`File tema "${rec.id}.js" disimpan ke ${res.savedPath}`);
+    });
   };
 
   if (viewMode === 'import') {

@@ -123,13 +123,20 @@ export const coupleLetterTheme: ThemePlugin = {
     layer.draw();
     return nodes;
   },
-  renderSlide(stage, { width, height, seamColor, helpers }) {
+  renderSlide(stage, { width, height, seamColor, seamTop, seamBottom, helpers }) {
     const konvaStage = stage as Konva.Stage;
     const layer = new Konva.Layer();
-    helpers.drawRomanticBackdrop(layer, width, height, seamColor, '#93C5FD', {
-      spotlightX: 0.5,
-      spotlightY: 0.5,
-    });
+    helpers.drawRomanticBackdrop(
+      layer,
+      width,
+      height,
+      seamTop?.color ?? seamColor,
+      seamBottom?.color ?? '#60A5FA',
+      {
+        spotlightX: 0.5,
+        spotlightY: 0.5,
+      }
+    );
 
     drawModernNoteCard(layer, 72, 108, width - 144, height - 216, 1);
 

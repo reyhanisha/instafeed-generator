@@ -1,7 +1,12 @@
 import Konva from 'konva';
 import { SLICE_HEIGHT, SLICE_WIDTH } from './bannerEngine';
 import { createCanvasHelpers } from './canvasHelpers';
-import type { SlideItem, ThemePlugin } from '../types/studio';
+import type {
+  BackdropGradientStyle,
+  SeamConfig,
+  SlideItem,
+  ThemePlugin,
+} from '../types/studio';
 
 export function extractVideoExtension(fileName?: string, mimeType?: string): string {
   if (fileName) {
@@ -90,14 +95,34 @@ export async function blobToCleanPng(blob: Blob, width = SLICE_WIDTH, height = S
   }
 }
 
+export interface RenderSlideOptions {
+  seamTop?: SeamConfig;
+  seamBottom?: SeamConfig;
+  backdropStyle?: BackdropGradientStyle;
+}
+
 export async function renderPhotoSlideToPngBlob(
   slide: SlideItem,
   theme: ThemePlugin,
-  seamColor: string
+  seamColor: string,
+  options?: RenderSlideOptions
 ): Promise<Blob> {
-  if (slide.styleMode === 'original' || !theme.renderSlide) {
+  if (slide.styleMode === 'original') {
     return blobToCleanPng(slide.blob, SLICE_WIDTH, SLICE_HEIGHT);
   }
+
+  const resolvedTop: SeamConfig = options?.seamTop ?? {
+    color: theme.defaultTopColor || seamColor,
+    type: 'smooth-gradient',
+    height: 180,
+  };
+  const resolvedBottom: SeamConfig = options?.seamBottom ?? {
+    color: seamColor || theme.defaultBottomColor,
+    type: 'smooth-gradient',
+    height: 180,
+  };
+  const resolvedBackdrop =
+    options?.backdropStyle ?? theme.defaultBackdropStyle ?? 'vertical-smooth';
 
   const url = URL.createObjectURL(slide.blob);
   const container = document.createElement('div');
@@ -126,16 +151,47 @@ export async function renderPhotoSlideToPngBlob(
       photos: { slide_photo: img },
       assets: {},
       overrides: {},
+      backdropStyle: resolvedBackdrop,
+      forceBackdropColors: {
+        top: resolvedTop.color,
+        bottom: resolvedBottom.color,
+      },
       interactive: false,
     });
 
-    theme.renderSlide(stage, {
-      width: SLICE_WIDTH,
-      height: SLICE_HEIGHT,
-      photo: img,
-      seamColor,
-      helpers,
-    });
+    if (theme.renderSlide) {
+      theme.renderSlide(stage, {
+        width: SLICE_WIDTH,
+        height: SLICE_HEIGHT,
+        photo: img,
+        seamColor: resolvedTop.color,
+        seamTop: resolvedTop,
+        seamBottom: resolvedBottom,
+        helpers,
+      });
+    } else {
+      // Fallback framed slide matching the project's active gradient & tone (e.g. for 3D themes)
+      const layer = new Konva.Layer();
+      helpers.drawRomanticBackdrop(
+        layer,
+        SLICE_WIDTH,
+        SLICE_HEIGHT,
+        resolvedTop.color,
+        resolvedBottom.color,
+        { spotlightX: 0.5, spotlightY: 0.48, gradientStyle: resolvedBackdrop }
+      );
+      helpers.drawRomanticPolaroid(layer, {
+        slotId: 'slide_photo',
+        x: 110,
+        y: 148,
+        width: SLICE_WIDTH - 220,
+        height: SLICE_HEIGHT - 296,
+        rotation: -1.5,
+        tapeColor: resolvedBottom.color,
+        placeholderLabel: '',
+      });
+      stage.add(layer);
+    }
 
     stage.draw();
     const dataUrl = stage.toDataURL({

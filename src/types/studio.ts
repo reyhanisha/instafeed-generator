@@ -264,6 +264,8 @@ export interface RenderSlideContext {
   height: number;
   photo: HTMLImageElement | null;
   seamColor: string;
+  seamTop?: SeamConfig;
+  seamBottom?: SeamConfig;
   helpers: BannerHelpers;
 }
 

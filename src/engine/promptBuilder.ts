@@ -301,9 +301,17 @@ ${fieldsBlock}
     stage.add(seamLayer);
     return [];
   },
-  renderSlide(stage, { width, height, photo, seamColor, helpers }) {
+  renderSlide(stage, { width, height, photo, seamColor, seamTop, seamBottom, helpers }) {
     const layer = new window.Konva.Layer();
-    // Implementasi slide lanjutan 1080×1350 yang serasi dengan cover
+    // Gunakan seamTop?.color ?? seamColor & seamBottom?.color ?? '${form.seamBottomColor}' agar background & gradasi slide menyatu dengan cover
+    helpers.drawRomanticBackdrop(
+      layer,
+      width,
+      height,
+      seamTop?.color ?? seamColor,
+      seamBottom?.color ?? '${form.seamBottomColor}',
+      { spotlightX: 0.5, spotlightY: 0.48 }
+    );
     stage.add(layer);
     return [];
   }

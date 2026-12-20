@@ -136,11 +136,17 @@ export const editorialWarmTheme: ThemePlugin = {
     return [s1, s2, s3, t1, t2, t3];
   },
 
-  renderSlide(stage, { width, height, seamColor, helpers }) {
+  renderSlide(stage, { width, height, seamColor, seamTop, seamBottom, helpers }) {
     const bgLayer = new Konva.Layer({ name: 'background' });
     const contentLayer = new Konva.Layer({ name: 'content' });
 
-    helpers.drawRomanticBackdrop(bgLayer, width, height, seamColor || '#FFF4D6', '#FFDCD0');
+    helpers.drawRomanticBackdrop(
+      bgLayer,
+      width,
+      height,
+      seamTop?.color ?? seamColor ?? '#93C5FD',
+      seamBottom?.color ?? '#E8F3FF'
+    );
     const card = drawSoftPhotoCard(contentLayer, helpers, {
       slotId: 'slide_photo',
       x: 90,

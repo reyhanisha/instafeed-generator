@@ -31,6 +31,7 @@ import {
   type DriveFolderListing,
   type SavedDriveFolder,
 } from '../engine/driveImport';
+import { saveBlobToDevice } from '../engine/nativeExport';
 import type { DriveCachedMediaRecord } from '../types/studio';
 import { StudioSegmentedControl } from './StudioFormControls';
 
@@ -262,13 +263,18 @@ export function DriveLibraryView({ onOpenSyncTab }: DriveLibraryViewProps) {
     setStatus(`"${file.name}" berhasil diunduh & disimpan offline di perangkat.`);
   };
 
-  const handleSaveToGallery = (item: DriveCachedMediaRecord) => {
-    const url = cachedUrls[item.id];
-    if (!url) return;
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = item.name;
-    a.click();
+  const handleSaveToGallery = async (item: DriveCachedMediaRecord) => {
+    setStatus(null);
+    setError(null);
+    try {
+      const res = await saveBlobToDevice(item.blob, item.name, {
+        subfolder: 'Drive_Offline',
+        dialogTitle: `Simpan / Bagikan ${item.name}`,
+      });
+      setStatus(`"${item.name}" tersimpan ke ${res.savedPath}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan salinan media.');
+    }
   };
 
   const handleDeleteCached = async (id: string) => {

@@ -7,14 +7,26 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+def ciVersionCode = (System.getenv("ANDROID_VERSION_CODE") ?: "1").toInteger()
+def ciVersionName = System.getenv("ANDROID_VERSION_NAME") ?: "1.0"
+def customKeystorePath = System.getenv("ANDROID_KEYSTORE_FILE")
+
 android {
     namespace = "com.igmemory.studio"
     compileSdk = rootProject.ext.compileSdkVersion
+    signingConfigs {
+        persistent {
+            storeFile customKeystorePath ? file(customKeystorePath) : file("app-signing.jks")
+            storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: "igmemorystudio123"
+            keyAlias System.getenv("ANDROID_KEY_ALIAS") ?: "igmemorystudio"
+            keyPassword System.getenv("ANDROID_KEY_PASSWORD") ?: "igmemorystudio123"
+        }
+    }
     defaultConfig {
         applicationId "com.igmemory.studio"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode ciVersionCode
+        versionName ciVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -23,7 +35,11 @@ android {
         }
     }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.persistent
+        }
         release {
+            signingConfig signingConfigs.persistent
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

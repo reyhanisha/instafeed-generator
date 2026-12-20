@@ -141,13 +141,20 @@ export const coupleCinemaTheme: ThemePlugin = {
     layer.draw();
     return nodes;
   },
-  renderSlide(stage, { width, height, seamColor, helpers }) {
+  renderSlide(stage, { width, height, seamColor, seamTop, seamBottom, helpers }) {
     const konvaStage = stage as Konva.Stage;
     const layer = new Konva.Layer();
-    helpers.drawRomanticBackdrop(layer, width, height, seamColor, '#1D4ED8', {
-      spotlightX: 0.5,
-      spotlightY: 0.48,
-    });
+    helpers.drawRomanticBackdrop(
+      layer,
+      width,
+      height,
+      seamTop?.color ?? seamColor,
+      seamBottom?.color ?? '#2563EB',
+      {
+        spotlightX: 0.5,
+        spotlightY: 0.48,
+      }
+    );
 
     drawPixelCornerAccents(layer, width, height, {
       primaryColor: '#93C5FD',

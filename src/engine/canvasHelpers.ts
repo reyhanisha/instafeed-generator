@@ -28,6 +28,7 @@ export interface HelperRuntimeOptions {
   assets?: Record<string, HTMLImageElement | null>;
   overrides: Record<string, NodeOverride>;
   backdropStyle?: BackdropGradientStyle;
+  forceBackdropColors?: { top: string; bottom: string };
   interactive?: boolean;
   onOverrideChange?: (nodeId: string, override: NodeOverride) => void;
   onCustomPixelGrid?: (opts: { grid: string[]; palette: Record<string, string> }) => void;
@@ -428,7 +429,9 @@ export function createCanvasHelpers(options: HelperRuntimeOptions): BannerHelper
     },
 
     drawRomanticBackdrop(layer, width, height, topColor, bottomColor, opts) {
-      return drawRomanticBackdrop(layer, width, height, topColor, bottomColor, {
+      const effectiveTop = options.forceBackdropColors?.top ?? topColor;
+      const effectiveBottom = options.forceBackdropColors?.bottom ?? bottomColor;
+      return drawRomanticBackdrop(layer, width, height, effectiveTop, effectiveBottom, {
         ...opts,
         gradientStyle: opts?.gradientStyle ?? options.backdropStyle,
       });

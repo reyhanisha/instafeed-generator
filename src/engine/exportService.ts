@@ -1,5 +1,10 @@
+import { Capacitor } from '@capacitor/core';
 import JSZip from 'jszip';
 import { getFormatSpec, renderFullResSlices } from './bannerEngine';
+import {
+  saveBlobToDevice,
+  saveProjectFilesAndShareOnNative,
+} from './nativeExport';
 import {
   blobToCleanPng,
   extractVideoExtension,
@@ -233,7 +238,7 @@ export function buildExportManifest(project: ProjectRecord): ManifestEntry[] {
 export async function exportProjectAsZip(
   project: ProjectRecord,
   theme: ThemePlugin
-): Promise<{ folderName: string; fileCount: number }> {
+): Promise<{ folderName: string; fileCount: number; savedLocation: string }> {
   const folderName = sanitizeFolderName(project.title);
   const slices = await renderFullResSlices(theme, project);
   const sliceMap = new Map(slices.map((s) => [s.region.key, s.blob]));
@@ -245,51 +250,70 @@ export async function exportProjectAsZip(
     throw new Error('Gagal membuat folder di dalam arsip ZIP.');
   }
 
+  const nativeFiles: { fileName: string; blob: Blob }[] = [];
+
   for (const entry of manifest) {
     if (entry.type === 'cover') {
       const coverBlob = sliceMap.get(entry.feedKey);
       if (coverBlob) {
         folder.file(entry.fileName, coverBlob);
+        nativeFiles.push({ fileName: entry.fileName, blob: coverBlob });
       }
     } else if (entry.type === 'slide-photo') {
       const pngBlob = await renderPhotoSlideToPngBlob(
         entry.slide,
         theme,
-        project.seamBottomConfig.color
+        project.seamBottomConfig.color,
+        {
+          seamTop: project.seamTopConfig,
+          seamBottom: project.seamBottomConfig,
+          backdropStyle: project.backdropStyle,
+        }
       );
       folder.file(entry.fileName, pngBlob);
+      nativeFiles.push({ fileName: entry.fileName, blob: pngBlob });
     } else if (entry.type === 'slide-video') {
       // Video pass-through: keep original video Blob & audio untouched
       folder.file(entry.fileName, entry.slide.blob);
+      nativeFiles.push({ fileName: entry.fileName, blob: entry.slide.blob });
     } else if (entry.type === 'slide-video-cover') {
       const cleanCover = await blobToCleanPng(entry.coverBlob);
       folder.file(entry.fileName, cleanCover);
+      nativeFiles.push({ fileName: entry.fileName, blob: cleanCover });
     } else if (entry.type === 'captions') {
       const content =
         project.format === 'single' || project.format === 'grid2'
           ? project.captions.right?.trim() || '(Belum ada caption)'
           : formatCaptionsFile(project.title, project.captions);
       folder.file(entry.fileName, content);
+      nativeFiles.push({
+        fileName: entry.fileName,
+        blob: new Blob([content], { type: 'text/plain;charset=utf-8' }),
+      });
     }
   }
 
   const zipBlob = await zip.generateAsync({ type: 'blob' });
-  const downloadUrl = URL.createObjectURL(zipBlob);
 
-  try {
-    const link = document.createElement('a');
-    link.href = downloadUrl;
-    link.download = `${folderName}.zip`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-  } finally {
-    setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+  if (Capacitor.isNativePlatform()) {
+    const { savedLocation } = await saveProjectFilesAndShareOnNative(
+      nativeFiles,
+      zipBlob,
+      folderName
+    );
+    return {
+      folderName,
+      fileCount: manifest.length,
+      savedLocation,
+    };
   }
+
+  await saveBlobToDevice(zipBlob, `${folderName}.zip`);
 
   return {
     folderName,
     fileCount: manifest.length,
+    savedLocation: `${folderName}.zip`,
   };
 }
 
@@ -305,16 +329,9 @@ export async function exportSingleCoverPng(
   }
 
   const fileName = `${folderName}.png`;
-  const url = URL.createObjectURL(first.blob);
-  try {
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-  } finally {
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-  return fileName;
+  const res = await saveBlobToDevice(first.blob, fileName, {
+    subfolder: folderName,
+    dialogTitle: `Simpan / Bagikan ${fileName}`,
+  });
+  return res.savedPath;
 }

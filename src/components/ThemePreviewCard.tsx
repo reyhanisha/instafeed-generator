@@ -57,7 +57,7 @@ export function ThemePreviewCard({
   return (
     <Wrapper
       {...(onSelect ? { type: 'button' as const, onClick: onSelect } : {})}
-      className={`group flex w-full flex-col overflow-hidden rounded-[var(--radius-sm)] text-left border transition-all ${
+      className={`group studio-card-motion flex w-full flex-col overflow-hidden rounded-[var(--radius-sm)] text-left border ${
         onSelect ? 'cursor-pointer' : ''
       } ${
         selected
@@ -72,7 +72,7 @@ export function ThemePreviewCard({
           <img
             src={previewUrl}
             alt={`Preview tema ${theme.name}`}
-            className="h-full w-full object-cover"
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
           />
         ) : (
           <div aria-hidden="true" className="studio-skeleton h-full w-full" />

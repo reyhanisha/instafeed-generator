@@ -14,7 +14,7 @@ export function SkeletonBox({ className = '' }: SkeletonBoxProps) {
 export function AppShellSkeleton() {
   return (
     <div className="min-h-screen bg-[var(--color-paper)]" aria-busy="true" aria-label="Memuat IG Memory Studio">
-      <header className="border-b border-[var(--color-rule)] bg-[var(--color-paper-2)]/90 backdrop-blur-md">
+      <header className="border-b border-[var(--color-rule)] bg-[var(--color-paper-2)]/90 pt-[var(--safe-top)] backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
           <div className="flex items-center gap-3">
             <SkeletonBox className="h-9 w-9 rounded-[var(--radius-sm)]" />

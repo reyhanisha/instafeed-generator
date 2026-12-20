@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { App as CapApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AssetLibraryView } from './components/AssetLibraryView';
 import { CloudSyncView } from './components/CloudSyncView';
 import { DriveLibraryView } from './components/DriveLibraryView';
@@ -29,6 +31,7 @@ import {
   syncAllWithCloud,
 } from './engine/cloudSync';
 import { loadAllStoredFonts } from './engine/fontManager';
+import { triggerHaptic } from './engine/haptics';
 import { loadAllStoredCustomThemes } from './engine/themeLoader';
 import { ThemeRegistry } from './engine/themeRegistry';
 import { useThemeMode } from './hooks/useThemeMode';
@@ -45,6 +48,9 @@ export function App() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('projects');
   const [currentStep, setCurrentStep] = useState<StudioStep>(1);
   const [ready, setReady] = useState(false);
+  const [exitToastVisible, setExitToastVisible] = useState(false);
+  const lastBackPressRef = useRef<number>(0);
+  const backHandlerRef = useRef<() => void>(() => {});
   const [, setThemeVersion] = useState(0);
 
   const themes = ThemeRegistry.getAll();
@@ -83,7 +89,60 @@ export function App() {
     });
   }, [refreshProjects]);
 
+  useEffect(() => {
+    backHandlerRef.current = () => {
+      const backEvent = new CustomEvent('studio-android-back', { cancelable: true });
+      window.dispatchEvent(backEvent);
+      if (backEvent.defaultPrevented) {
+        triggerHaptic('selection');
+        return;
+      }
+
+      if (activeProject) {
+        triggerHaptic('selection');
+        if (currentStep > 1) {
+          setCurrentStep((currentStep - 1) as StudioStep);
+        } else {
+          setActiveProject(null);
+        }
+        return;
+      }
+
+      if (activeTab !== 'projects') {
+        triggerHaptic('selection');
+        setActiveTab('projects');
+        return;
+      }
+
+      const now = Date.now();
+      if (now - lastBackPressRef.current < 2000) {
+        void CapApp.exitApp();
+      } else {
+        lastBackPressRef.current = now;
+        triggerHaptic('light');
+        setExitToastVisible(true);
+      }
+    };
+  }, [activeProject, currentStep, activeTab]);
+
+  useEffect(() => {
+    if (!exitToastVisible) return;
+    const timer = window.setTimeout(() => setExitToastVisible(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [exitToastVisible]);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    const listenerPromise = CapApp.addListener('backButton', () => {
+      backHandlerRef.current();
+    });
+    return () => {
+      void listenerPromise.then((handle) => handle.remove());
+    };
+  }, []);
+
   const handleCreateProject = async (title: string) => {
+    triggerHaptic('light');
     const defaultTheme = ThemeRegistry.getAll()[0] ?? editorialWarmTheme;
     const created = await createProject(title, defaultTheme);
     await refreshProjects();
@@ -92,6 +151,7 @@ export function App() {
   };
 
   const handleCreateProjectWithTheme = async (themeId: string) => {
+    triggerHaptic('light');
     const theme = ThemeRegistry.get(themeId) ?? editorialWarmTheme;
     const created = await createProject(theme.name, theme);
     await refreshProjects();
@@ -100,6 +160,7 @@ export function App() {
   };
 
   const handleOpenProject = (project: ProjectRecord) => {
+    triggerHaptic('selection');
     setActiveProject(project);
     setCurrentStep(2);
   };
@@ -146,7 +207,10 @@ export function App() {
       />
 
       {!activeProject ? (
-        <div className="pb-20 md:pb-10 md:pl-[76px]">
+        <div
+          key={`tab-${activeTab}`}
+          className="studio-view-enter pb-[calc(5.25rem+var(--safe-bottom))] md:pb-[calc(2.5rem+var(--safe-bottom))] md:pl-[76px]"
+        >
           {activeTab === 'projects' && (
             <ProjectList
               projects={projects}
@@ -176,7 +240,7 @@ export function App() {
         <>
           <StepNav currentStep={currentStep} onSelectStep={setCurrentStep} />
 
-          <main>
+          <main key={`step-${activeProject.id}-${currentStep}`} className="studio-view-enter pb-[var(--safe-bottom)]">
             {currentStep === 1 && (
               <StepSetup
                 project={activeProject}
@@ -217,6 +281,16 @@ export function App() {
             )}
           </main>
         </>
+      )}
+
+      {exitToastVisible && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="studio-toast-up fixed bottom-[calc(4.75rem+var(--safe-bottom))] left-1/2 z-50 rounded-full border border-[var(--color-rule-strong)] bg-[var(--color-ink)] px-4 py-2 text-xs font-medium text-[var(--color-paper)] shadow-lg"
+        >
+          Tekan kembali sekali lagi untuk keluar
+        </div>
       )}
     </div>
   );

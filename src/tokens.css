@@ -27,6 +27,11 @@
   --font-body: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
+  --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+  --safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+
   --radius-none: 0px;
   --radius-xs: 6px;
   --radius-sm: 10px;
@@ -69,6 +74,8 @@
 html,
 body {
   overflow-x: clip;
+  overscroll-behavior-y: contain;
+  -webkit-tap-highlight-color: transparent;
   background-color: var(--color-paper-2);
   background-image:
     radial-gradient(60% 35% at 15% 0%, rgba(59, 130, 246, 0.09) 0%, transparent 70%),
@@ -76,6 +83,14 @@ body {
   background-attachment: fixed;
   color: var(--color-ink);
   font-family: var(--font-body);
+}
+
+button,
+a,
+label,
+[role="button"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 :root.dark html,
@@ -147,7 +162,7 @@ h4 {
 }
 
 .studio-btn-primary:active:not(:disabled) {
-  transform: translateY(0);
+  transform: scale(0.97);
 }
 
 .studio-btn-primary:disabled,
@@ -203,7 +218,7 @@ h4 {
 }
 
 .studio-btn-ghost:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: scale(0.97);
 }
 
 .studio-btn-ghost:disabled {
@@ -280,6 +295,80 @@ h4 {
   );
   background-size: 220% 100%;
   animation: studio-shimmer 1.45s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes studio-view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.studio-view-enter {
+  animation: studio-view-enter 240ms var(--ease-out) both;
+}
+
+@keyframes studio-backdrop-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.studio-backdrop-enter {
+  animation: studio-backdrop-enter 180ms ease-out both;
+}
+
+@keyframes studio-modal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.studio-modal-enter {
+  animation: studio-modal-enter 240ms var(--ease-out) both;
+}
+
+@keyframes studio-toast-up {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 14px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+.studio-toast-up {
+  animation: studio-toast-up 220ms var(--ease-out) both;
+}
+
+.studio-card-motion {
+  transition:
+    transform 200ms var(--ease-out),
+    border-color 180ms var(--ease-out),
+    background-color 180ms var(--ease-out),
+    box-shadow 200ms var(--ease-out);
+}
+
+.studio-card-motion:hover {
+  transform: translateY(-2px);
+}
+
+.studio-card-motion:active {
+  transform: scale(0.978);
 }
 
 @media (prefers-reduced-motion: reduce) {

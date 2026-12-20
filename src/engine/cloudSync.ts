@@ -13,8 +13,11 @@ const CLOUD_SYNC_CONFIG_KEY = 'ig_studio_cloud_sync_v1';
 const MAX_BLOB_SYNC_BYTES = 3 * 1024 * 1024;
 const BUILTIN_PIXEL_IDS = new Set(BUILT_IN_PIXEL_STICKERS.map((s) => s.id));
 
+const FALLBACK_SYNC_GAS_URL =
+  'https://script.google.com/macros/s/AKfycbxGJkfofbf0BplEpnMsKY1SgvgMkGJceyQwAohbf8GEiwRztbdmlCS1RCA5VU9-Izkkwg/exec';
+
 export const DEFAULT_SYNC_GAS_URL: string = (
-  import.meta.env?.VITE_SYNC_GAS_URL ?? ''
+  import.meta.env?.VITE_SYNC_GAS_URL || FALLBACK_SYNC_GAS_URL
 ).trim();
 
 export function resolveSyncGasUrl(config: Pick<CloudSyncConfig, 'gasUrl'>): string {

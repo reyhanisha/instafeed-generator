@@ -167,6 +167,16 @@ export function DriveLibraryView({ onOpenSyncTab }: DriveLibraryViewProps) {
   }, [cachedItems]);
 
   useEffect(() => {
+    if (!detailItem) return;
+    const handleAndroidBack = (e: Event) => {
+      e.preventDefault();
+      if (!downloading) setDetailItem(null);
+    };
+    window.addEventListener('studio-android-back', handleAndroidBack);
+    return () => window.removeEventListener('studio-android-back', handleAndroidBack);
+  }, [detailItem, downloading]);
+
+  useEffect(() => {
     if (isConnected && savedFolders.length > 0 && !listing) {
       void openFolder(savedFolders[0].id, false);
     }
@@ -662,14 +672,14 @@ export function DriveLibraryView({ onOpenSyncTab }: DriveLibraryViewProps) {
       {/* Detail Preview & Offline Cache Modal */}
       {detailItem && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+          className="studio-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
           onClick={() => {
             if (!downloading) setDetailItem(null);
           }}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="grid w-full max-w-3xl overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-rule-strong)] bg-[var(--color-paper)] shadow-2xl sm:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]"
+            className="studio-modal-enter grid w-full max-w-3xl overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-rule-strong)] bg-[var(--color-paper)] shadow-2xl sm:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]"
           >
             <div className="drafting-mat flex aspect-[4/5] max-h-[420px] items-center justify-center overflow-hidden border-b border-[var(--color-rule)] sm:border-r sm:border-b-0">
               {cachedUrls[detailItem.id] && detailItem.kind === 'video' ? (

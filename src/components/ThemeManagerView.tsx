@@ -115,6 +115,20 @@ export function ThemeManagerView({ onThemesChanged, onUseTheme }: ThemeManagerVi
   };
 
   useEffect(() => {
+    const handleAndroidBack = (e: Event) => {
+      if (detailThemeId) {
+        e.preventDefault();
+        setDetailThemeId(null);
+      } else if (viewMode === 'import') {
+        e.preventDefault();
+        setViewMode('catalog');
+      }
+    };
+    window.addEventListener('studio-android-back', handleAndroidBack);
+    return () => window.removeEventListener('studio-android-back', handleAndroidBack);
+  }, [detailThemeId, viewMode]);
+
+  useEffect(() => {
     if (!detailThemeId) return;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -530,7 +544,7 @@ export function ThemeManagerView({ onThemesChanged, onUseTheme }: ThemeManagerVi
       {/* Theme Detail Lightbox Modal */}
       {detailThemeId && detailPlugin && detailFormatSpec && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 sm:p-6"
+          className="studio-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 sm:p-6"
           onClick={() => setDetailThemeId(null)}
         >
           <div
@@ -538,7 +552,7 @@ export function ThemeManagerView({ onThemesChanged, onUseTheme }: ThemeManagerVi
             aria-modal="true"
             aria-label={`Detail tema ${detailPlugin.name}`}
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-[var(--radius-sm)] border border-[var(--color-rule-strong)] bg-[var(--color-paper)] shadow-2xl"
+            className="studio-modal-enter flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-[var(--radius-sm)] border border-[var(--color-rule-strong)] bg-[var(--color-paper)] shadow-2xl"
           >
             {/* Modal Header */}
             <div className="flex items-center justify-between gap-3 border-b border-[var(--color-rule)] bg-[var(--color-paper-2)]/60 px-4 py-3 sm:px-5">

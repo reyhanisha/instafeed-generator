@@ -10,6 +10,7 @@ import {
   Type,
   Wand2,
 } from 'lucide-react';
+import { triggerHaptic } from '../engine/haptics';
 import type { ThemeMode } from '../hooks/useThemeMode';
 import type { StudioStep } from './StepNav';
 import { StudioLogo } from './StudioLogo';
@@ -65,7 +66,7 @@ export function Header({
   // Active project mode: frosted modern Workbench Top Bar with pill stepper
   if (onBackToProjects) {
     return (
-      <header className="sticky top-0 z-30 border-b border-[var(--color-rule)] bg-[var(--color-paper)]/90 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[var(--color-rule)] bg-[var(--color-paper)]/90 pt-[var(--safe-top)] backdrop-blur-md">
         <div className="flex h-14 items-center justify-between gap-3 px-3 sm:px-5">
           <div className="flex min-w-0 items-center gap-2.5">
             <button
@@ -98,7 +99,10 @@ export function Header({
                   <button
                     key={item.step}
                     type="button"
-                    onClick={() => onSelectStep(item.step)}
+                    onClick={() => {
+                    triggerHaptic('selection');
+                    onSelectStep(item.step);
+                  }}
                     className={`flex items-center gap-1.5 rounded-[var(--radius-xs)] px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all cursor-pointer ${
                       active
                         ? 'border border-[var(--color-rule-strong)] bg-[var(--color-paper)] text-[var(--color-ink)] shadow-xs'
@@ -167,7 +171,10 @@ export function Header({
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => onSelectTab(tab.id)}
+                  onClick={() => {
+                    triggerHaptic('selection');
+                    onSelectTab(tab.id);
+                  }}
                   className={`flex w-[60px] flex-col items-center justify-center gap-1 rounded-[var(--radius-sm)] py-2.5 text-[10px] font-semibold whitespace-nowrap transition-all cursor-pointer ${
                     active
                       ? 'bg-[var(--color-accent)]/12 text-[var(--color-accent)]'
@@ -204,32 +211,34 @@ export function Header({
       </aside>
 
       {/* Mobile Top Bar */}
-      <header className="sticky top-0 z-30 flex h-12 items-center justify-between border-b border-[var(--color-rule)] bg-[var(--color-paper)]/90 px-4 backdrop-blur-md md:hidden">
-        <div className="flex items-center gap-2">
-          <StudioLogo size={26} className="shadow-xs" />
-          <span className="font-display text-sm font-semibold text-[var(--color-ink)]">
-            IG Memory Studio
-          </span>
-        </div>
+      <header className="sticky top-0 z-30 border-b border-[var(--color-rule)] bg-[var(--color-paper)]/90 pt-[var(--safe-top)] backdrop-blur-md md:hidden">
+        <div className="flex h-12 items-center justify-between px-4">
+          <div className="flex items-center gap-2">
+            <StudioLogo size={26} className="shadow-xs" />
+            <span className="font-display text-sm font-semibold text-[var(--color-ink)]">
+              IG Memory Studio
+            </span>
+          </div>
 
-        <button
-          type="button"
-          onClick={onToggleMode}
-          aria-label="Ganti mode Light atau Dark"
-          className="studio-btn-ghost min-h-[32px] rounded-[var(--radius-sm)] px-2.5 py-1 text-xs"
-        >
-          {mode === 'dark' ? (
-            <Sun className="h-3.5 w-3.5 text-[var(--color-accent)]" />
-          ) : (
-            <Moon className="h-3.5 w-3.5 text-[var(--color-accent)]" />
-          )}
-        </button>
+          <button
+            type="button"
+            onClick={onToggleMode}
+            aria-label="Ganti mode Light atau Dark"
+            className="studio-btn-ghost min-h-[32px] rounded-[var(--radius-sm)] px-2.5 py-1 text-xs"
+          >
+            {mode === 'dark' ? (
+              <Sun className="h-3.5 w-3.5 text-[var(--color-accent)]" />
+            ) : (
+              <Moon className="h-3.5 w-3.5 text-[var(--color-accent)]" />
+            )}
+          </button>
+        </div>
       </header>
 
       {/* Mobile Pinned Bottom Dock */}
       <nav
         aria-label="Navigasi Studio Mobile"
-        className="fixed right-0 bottom-0 left-0 z-30 flex overflow-x-auto border-t border-[var(--color-rule)] bg-[var(--color-paper)]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
+        className="fixed right-0 bottom-0 left-0 z-30 flex overflow-x-auto border-t border-[var(--color-rule)] bg-[var(--color-paper)]/95 pb-[var(--safe-bottom)] backdrop-blur-md md:hidden"
       >
         {WORKSPACE_TABS.map((tab) => {
           const Icon = tab.icon;
@@ -238,15 +247,18 @@ export function Header({
             <button
               key={tab.id}
               type="button"
-              onClick={() => onSelectTab(tab.id)}
-              className={`relative flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-semibold whitespace-nowrap transition-colors ${
+              onClick={() => {
+                triggerHaptic('selection');
+                onSelectTab(tab.id);
+              }}
+              className={`relative flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-semibold whitespace-nowrap transition-all duration-150 active:scale-95 ${
                 active ? 'text-[var(--color-accent)]' : 'text-[var(--color-ink-3)]'
               }`}
             >
               {active && (
                 <span className="absolute top-0 right-3 left-3 h-[2px] rounded-full bg-[var(--color-accent)]" />
               )}
-              <Icon className="h-4 w-4" />
+              <Icon className={`h-4 w-4 transition-transform duration-200 ${active ? '-translate-y-0.5 scale-110' : ''}`} />
               <span>{tab.label}</span>
             </button>
           );

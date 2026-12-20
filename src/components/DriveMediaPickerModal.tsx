@@ -166,6 +166,21 @@ export function DriveMediaPickerModal({
     };
   }, [open, cachedItems]);
 
+  useEffect(() => {
+    if (!open) return;
+    const handleAndroidBack = (e: Event) => {
+      e.preventDefault();
+      if (downloading) return;
+      if (selectedFile) {
+        setSelectedFile(null);
+      } else {
+        onClose();
+      }
+    };
+    window.addEventListener('studio-android-back', handleAndroidBack);
+    return () => window.removeEventListener('studio-android-back', handleAndroidBack);
+  }, [open, downloading, selectedFile, onClose]);
+
   if (!open) return null;
 
   const filteredCached = cachedItems.filter(
@@ -239,14 +254,14 @@ export function DriveMediaPickerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 backdrop-blur-xs sm:p-6"
+      className="studio-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 backdrop-blur-xs sm:p-6"
       onClick={() => {
         if (!downloading) onClose();
       }}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-rule-strong)] bg-[var(--color-paper)] shadow-2xl"
+        className="studio-modal-enter flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-rule-strong)] bg-[var(--color-paper)] shadow-2xl"
       >
         {/* Header */}
         <header className="flex items-center justify-between gap-3 border-b border-[var(--color-rule)] bg-[var(--color-paper-2)]/70 px-4 py-3 sm:px-5">

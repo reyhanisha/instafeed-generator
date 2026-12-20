@@ -1,0 +1,18 @@
+# Dependencies & Build Outputs
+node_modules/
+dist/
+.env
+.env.local
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
+
+# Android / Gradle Build Artifacts
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/captures/
+*.iml

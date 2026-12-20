@@ -12,7 +12,7 @@ import {
 import { renderFullResSlices } from '../engine/bannerEngine';
 import {
   buildExportManifest,
-  exportProjectAsZip,
+  exportProjectFiles,
   exportSingleCoverPng,
   sanitizeFolderName,
 } from '../engine/exportService';
@@ -76,7 +76,7 @@ export function StepPreviewExport({ project, theme }: StepPreviewExportProps) {
     const urlsToRevoke: string[] = [];
     setLoadingPreview(true);
 
-    renderFullResSlices(theme, project)
+    renderFullResSlices(theme, project, { previewScale: 0.45 })
       .then((slices) => {
         if (cancelled) return;
         const order: Record<string, number> = {
@@ -177,6 +177,7 @@ export function StepPreviewExport({ project, theme }: StepPreviewExportProps) {
               seamTop: project.seamTopConfig,
               seamBottom: project.seamBottomConfig,
               backdropStyle: project.backdropStyle,
+              previewScale: 0.45,
             }
           );
           if (cancelled) return;
@@ -257,9 +258,9 @@ export function StepPreviewExport({ project, theme }: StepPreviewExportProps) {
     setExportStatus(null);
     setExportError(null);
     try {
-      const res = await exportProjectAsZip(project, theme);
+      const res = await exportProjectFiles(project, theme);
       triggerHaptic('medium');
-      setExportStatus(`Berhasil mengekspor ${res.fileCount} file ke ${res.savedLocation}`);
+      setExportStatus(`Berhasil menyimpan ${res.fileCount} file ke ${res.savedLocation}`);
     } catch (err) {
       setExportError(err instanceof Error ? err.message : 'Gagal mengekspor proyek.');
     } finally {
@@ -652,7 +653,7 @@ export function StepPreviewExport({ project, theme }: StepPreviewExportProps) {
           <div className="space-y-3">
             <div className="flex items-center gap-2 text-sm font-semibold text-[var(--color-ink)]">
               <FolderArchive className="h-4 w-4 text-[var(--color-accent)]" />
-              <span>Manifest ({folderName}.zip)</span>
+              <span>Output File ({folderName}/)</span>
             </div>
 
             <pre className="max-h-56 overflow-auto border border-[var(--color-rule)] bg-[var(--color-paper-2)] p-3 font-mono-tech text-[11px] leading-relaxed text-[var(--color-ink-2)]">
@@ -686,10 +687,10 @@ export function StepPreviewExport({ project, theme }: StepPreviewExportProps) {
               <Download className="h-4 w-4" />
               <span>
                 {exporting
-                  ? 'Merender...'
+                  ? 'Merender Gambar...'
                   : isSingle
-                    ? 'Export Carousel + Caption (.zip)'
-                    : 'Export Proyek (.zip)'}
+                    ? 'Download Semua Slide + Caption (Gambar)'
+                    : 'Download Semua Gambar & Slide'}
               </span>
             </button>
 

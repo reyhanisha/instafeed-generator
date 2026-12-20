@@ -235,29 +235,24 @@ export function buildExportManifest(project: ProjectRecord): ManifestEntry[] {
   return entries;
 }
 
-export async function exportProjectAsZip(
+async function collectProjectExportFiles(
   project: ProjectRecord,
   theme: ThemePlugin
-): Promise<{ folderName: string; fileCount: number; savedLocation: string }> {
+): Promise<{
+  folderName: string;
+  files: { fileName: string; blob: Blob }[];
+}> {
   const folderName = sanitizeFolderName(project.title);
   const slices = await renderFullResSlices(theme, project);
   const sliceMap = new Map(slices.map((s) => [s.region.key, s.blob]));
   const manifest = buildExportManifest(project);
-
-  const zip = new JSZip();
-  const folder = zip.folder(folderName);
-  if (!folder) {
-    throw new Error('Gagal membuat folder di dalam arsip ZIP.');
-  }
-
-  const nativeFiles: { fileName: string; blob: Blob }[] = [];
+  const files: { fileName: string; blob: Blob }[] = [];
 
   for (const entry of manifest) {
     if (entry.type === 'cover') {
       const coverBlob = sliceMap.get(entry.feedKey);
       if (coverBlob) {
-        folder.file(entry.fileName, coverBlob);
-        nativeFiles.push({ fileName: entry.fileName, blob: coverBlob });
+        files.push({ fileName: entry.fileName, blob: coverBlob });
       }
     } else if (entry.type === 'slide-photo') {
       const pngBlob = await renderPhotoSlideToPngBlob(
@@ -270,40 +265,79 @@ export async function exportProjectAsZip(
           backdropStyle: project.backdropStyle,
         }
       );
-      folder.file(entry.fileName, pngBlob);
-      nativeFiles.push({ fileName: entry.fileName, blob: pngBlob });
+      files.push({ fileName: entry.fileName, blob: pngBlob });
     } else if (entry.type === 'slide-video') {
-      // Video pass-through: keep original video Blob & audio untouched
-      folder.file(entry.fileName, entry.slide.blob);
-      nativeFiles.push({ fileName: entry.fileName, blob: entry.slide.blob });
+      files.push({ fileName: entry.fileName, blob: entry.slide.blob });
     } else if (entry.type === 'slide-video-cover') {
       const cleanCover = await blobToCleanPng(entry.coverBlob);
-      folder.file(entry.fileName, cleanCover);
-      nativeFiles.push({ fileName: entry.fileName, blob: cleanCover });
+      files.push({ fileName: entry.fileName, blob: cleanCover });
     } else if (entry.type === 'captions') {
       const content =
         project.format === 'single' || project.format === 'grid2'
           ? project.captions.right?.trim() || '(Belum ada caption)'
           : formatCaptionsFile(project.title, project.captions);
-      folder.file(entry.fileName, content);
-      nativeFiles.push({
+      files.push({
         fileName: entry.fileName,
         blob: new Blob([content], { type: 'text/plain;charset=utf-8' }),
       });
     }
   }
 
+  return { folderName, files };
+}
+
+export async function exportProjectFiles(
+  project: ProjectRecord,
+  theme: ThemePlugin
+): Promise<{ folderName: string; fileCount: number; savedLocation: string }> {
+  const { folderName, files } = await collectProjectExportFiles(project, theme);
+
+  if (Capacitor.isNativePlatform()) {
+    const { savedLocation } = await saveProjectFilesAndShareOnNative(files, folderName);
+    return {
+      folderName,
+      fileCount: files.length,
+      savedLocation,
+    };
+  }
+
+  for (let i = 0; i < files.length; i += 1) {
+    const item = files[i];
+    await saveBlobToDevice(item.blob, `${folderName}_${item.fileName}`, { share: false });
+    if (i < files.length - 1) {
+      await new Promise((r) => setTimeout(r, 150));
+    }
+  }
+
+  return {
+    folderName,
+    fileCount: files.length,
+    savedLocation: `${files.length} file gambar/slide`,
+  };
+}
+
+export async function exportProjectAsZip(
+  project: ProjectRecord,
+  theme: ThemePlugin
+): Promise<{ folderName: string; fileCount: number; savedLocation: string }> {
+  const { folderName, files } = await collectProjectExportFiles(project, theme);
+
+  const zip = new JSZip();
+  const folder = zip.folder(folderName);
+  if (!folder) {
+    throw new Error('Gagal membuat folder di dalam arsip ZIP.');
+  }
+  for (const item of files) {
+    folder.file(item.fileName, item.blob);
+  }
+
   const zipBlob = await zip.generateAsync({ type: 'blob' });
 
   if (Capacitor.isNativePlatform()) {
-    const { savedLocation } = await saveProjectFilesAndShareOnNative(
-      nativeFiles,
-      zipBlob,
-      folderName
-    );
+    const { savedLocation } = await saveProjectFilesAndShareOnNative(files, folderName, zipBlob);
     return {
       folderName,
-      fileCount: manifest.length,
+      fileCount: files.length,
       savedLocation,
     };
   }
@@ -312,7 +346,7 @@ export async function exportProjectAsZip(
 
   return {
     folderName,
-    fileCount: manifest.length,
+    fileCount: files.length,
     savedLocation: `${folderName}.zip`,
   };
 }

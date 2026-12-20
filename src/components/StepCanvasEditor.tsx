@@ -80,6 +80,9 @@ export function StepCanvasEditor({
   const transformerRef = useRef<Konva.Transformer | null>(null);
   const canvas3dRef = useRef<HTMLCanvasElement | null>(null);
   const controller3dRef = useRef<Preview3DController | null>(null);
+  const loadedAssetImagesRef = useRef<Record<string, HTMLImageElement | null>>({});
+  const hasRenderedStageRef = useRef(false);
+  const selectedNodeIdRef = useRef<string | null>(null);
 
   const [showGuides, setShowGuides] = useState(true);
   const [stageScale, setStageScale] = useState(0.25);
@@ -92,21 +95,30 @@ export function StepCanvasEditor({
   const [loadingStage, setLoadingStage] = useState(true);
   const [driveTargetSlotId, setDriveTargetSlotId] = useState<string | null>(null);
   const [assetThumbUrls, setAssetThumbUrls] = useState<Record<string, string>>({});
+  const [assetsReadyVersion, setAssetsReadyVersion] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    let revokeAssets: (() => void) | null = null;
     setLoadingAssets(true);
-    Promise.all([listStoredAssets(), listStoredFonts()])
-      .then(([assetItems, fontItems]) => {
-        if (cancelled) return;
+    Promise.all([listStoredAssets(), listStoredFonts(), loadAllAssetImages()])
+      .then(([assetItems, fontItems, loadedAssets]) => {
+        if (cancelled) {
+          loadedAssets.revokeAll();
+          return;
+        }
+        revokeAssets = loadedAssets.revokeAll;
+        loadedAssetImagesRef.current = loadedAssets.images;
         setStoredAssets(assetItems);
         setStoredFonts(fontItems);
+        setAssetsReadyVersion((v) => v + 1);
       })
       .finally(() => {
         if (!cancelled) setLoadingAssets(false);
       });
     return () => {
       cancelled = true;
+      revokeAssets?.();
     };
   }, []);
 
@@ -147,11 +159,16 @@ export function StepCanvasEditor({
   }, [canvasW]);
 
   useEffect(() => {
+    selectedNodeIdRef.current = selectedNodeId;
+  }, [selectedNodeId]);
+
+  useEffect(() => {
     if (theme.engine !== '2d' || !stageContainerRef.current) return;
+
+    Konva.pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
 
     let cancelled = false;
     let revokePhotos: (() => void) | null = null;
-    let revokeAssets: (() => void) | null = null;
 
     if (!stageRef.current) {
       stageRef.current = new Konva.Stage({
@@ -168,82 +185,81 @@ export function StepCanvasEditor({
     }
 
     const stage = stageRef.current;
-    setLoadingStage(true);
+    if (!hasRenderedStageRef.current) {
+      setLoadingStage(true);
+    }
 
-    Promise.all([
-      loadSlotsMediaImages(project.slotsMedia || {}),
-      loadAllAssetImages(),
-    ])
-      .then(([loadedPhotos, loadedAssets]) => {
+    loadSlotsMediaImages(project.slotsMedia || {})
+      .then((loadedPhotos) => {
         if (cancelled) {
           loadedPhotos.revokeAll();
-          loadedAssets.revokeAll();
           return;
         }
         revokePhotos = loadedPhotos.revokeAll;
-        revokeAssets = loadedAssets.revokeAll;
 
-      renderBannerToStage(stage, theme, project, {
-        images: loadedPhotos.images,
-        assetImages: loadedAssets.images,
-        showGuides,
-        interactive: true,
-        onOverrideChange: (nodeId: string, override: NodeOverride) => {
-          onChange({
-            canvasOverrides: {
-              ...(project.canvasOverrides || {}),
-              [nodeId]: override,
-            },
-          });
-        },
-      });
+        renderBannerToStage(stage, theme, project, {
+          images: loadedPhotos.images,
+          assetImages: loadedAssetImagesRef.current,
+          showGuides,
+          interactive: true,
+          onOverrideChange: (nodeId: string, override: NodeOverride) => {
+            onChange({
+              canvasOverrides: {
+                ...(project.canvasOverrides || {}),
+                [nodeId]: override,
+              },
+            });
+          },
+        });
 
-      const uiLayer = new Konva.Layer({ name: 'ui-transformer' });
-      const tr = new Konva.Transformer({
-        rotateEnabled: true,
-        keepRatio: false,
-        borderStroke: '#D95338',
-        borderStrokeWidth: 2,
-        anchorStroke: '#D95338',
-        anchorFill: '#FFFFFF',
-        anchorSize: 12,
-      });
-      uiLayer.add(tr);
-      stage.add(uiLayer);
-      transformerRef.current = tr;
+        const uiLayer = new Konva.Layer({ name: 'ui-transformer' });
+        const tr = new Konva.Transformer({
+          rotateEnabled: true,
+          keepRatio: false,
+          borderStroke: '#D95338',
+          borderStrokeWidth: 2,
+          anchorStroke: '#D95338',
+          anchorFill: '#FFFFFF',
+          anchorSize: 12,
+        });
+        uiLayer.add(tr);
+        stage.add(uiLayer);
+        transformerRef.current = tr;
 
-      if (selectedNodeId) {
-        const target = stage.findOne(`#${selectedNodeId}`);
-        if (target) {
-          tr.nodes([target]);
-        } else {
-          setSelectedNodeId(null);
-        }
-      }
-
-      stage.off('click tap');
-      stage.on('click tap', (e) => {
-        if (e.target === stage) {
-          tr.nodes([]);
-          setSelectedNodeId(null);
-          return;
+        const curSel = selectedNodeIdRef.current;
+        if (curSel) {
+          const target = stage.findOne(`#${curSel}`);
+          if (target) {
+            tr.nodes([target]);
+          } else {
+            setSelectedNodeId(null);
+          }
         }
 
-        let current: Konva.Node | null = e.target;
-        while (current && current !== stage) {
-          if (current.hasName('selectable') && current.id()) {
-            tr.nodes([current]);
-            setSelectedNodeId(current.id());
-            setActiveInspectorTab('seleksi');
+        stage.off('click tap');
+        stage.on('click tap', (e) => {
+          if (e.target === stage) {
+            tr.nodes([]);
+            setSelectedNodeId(null);
             return;
           }
-          current = current.getParent();
-        }
-        tr.nodes([]);
-        setSelectedNodeId(null);
-      });
 
-        uiLayer.draw();
+          let current: Konva.Node | null = e.target;
+          while (current && current !== stage) {
+            if (current.hasName('selectable') && current.id()) {
+              tr.nodes([current]);
+              setSelectedNodeId(current.id());
+              setActiveInspectorTab('seleksi');
+              return;
+            }
+            current = current.getParent();
+          }
+          tr.nodes([]);
+          setSelectedNodeId(null);
+        });
+
+        uiLayer.batchDraw();
+        hasRenderedStageRef.current = true;
         if (!cancelled) setLoadingStage(false);
       })
       .catch(() => {
@@ -253,9 +269,21 @@ export function StepCanvasEditor({
     return () => {
       cancelled = true;
       revokePhotos?.();
-      revokeAssets?.();
     };
-  }, [project, theme, showGuides, stageScale, selectedNodeId]);
+  }, [project, theme, showGuides, stageScale, assetsReadyVersion]);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    const tr = transformerRef.current;
+    if (!stage || !tr) return;
+    if (!selectedNodeId) {
+      tr.nodes([]);
+    } else {
+      const target = stage.findOne(`#${selectedNodeId}`);
+      tr.nodes(target ? [target] : []);
+    }
+    tr.getLayer()?.batchDraw();
+  }, [selectedNodeId]);
 
   useEffect(() => {
     return () => {

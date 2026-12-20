@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowRight, ArrowUpDown, Sparkles } from 'lucide-react';
 import {
   BACKDROP_GRADIENT_STYLES,
@@ -42,6 +42,24 @@ export function StepSetup({
   const otherProjects = allProjects.filter((p) => p.id !== project.id);
   const activeBackdropStyle: BackdropGradientStyle = project.backdropStyle ?? 'vertical-smooth';
   const selectedTheme = themes.find((t) => t.id === project.themeId) ?? themes[0];
+
+  // Debounce live card preview re-renders while dragging color pickers
+  const [previewParams, setPreviewParams] = useState({
+    top: project.seamTopConfig.color,
+    bottom: project.seamBottomConfig.color,
+    style: activeBackdropStyle,
+  });
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setPreviewParams({
+        top: project.seamTopConfig.color,
+        bottom: project.seamBottomConfig.color,
+        style: activeBackdropStyle,
+      });
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [project.seamTopConfig.color, project.seamBottomConfig.color, activeBackdropStyle]);
 
   const applyTonePreset = (topColor: string, bottomColor: string) => {
     onChange({
@@ -371,9 +389,9 @@ export function StepSetup({
                         key={t.id}
                         theme={t}
                         selected={t.id === project.themeId}
-                        seamTopOverride={project.seamTopConfig.color}
-                        seamBottomOverride={project.seamBottomConfig.color}
-                        backdropStyle={activeBackdropStyle}
+                        seamTopOverride={previewParams.top}
+                        seamBottomOverride={previewParams.bottom}
+                        backdropStyle={previewParams.style}
                         onSelect={() => handleSelectTheme(t)}
                       />
                     ))}
@@ -394,9 +412,9 @@ export function StepSetup({
                         key={t.id}
                         theme={t}
                         selected={t.id === project.themeId}
-                        seamTopOverride={project.seamTopConfig.color}
-                        seamBottomOverride={project.seamBottomConfig.color}
-                        backdropStyle={activeBackdropStyle}
+                        seamTopOverride={previewParams.top}
+                        seamBottomOverride={previewParams.bottom}
+                        backdropStyle={previewParams.style}
                         onSelect={() => handleSelectTheme(t)}
                       />
                     ))}

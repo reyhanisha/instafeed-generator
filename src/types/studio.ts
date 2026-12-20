@@ -344,6 +344,9 @@ export interface SlideItem {
   coverBlob?: Blob;
   fileName?: string;
   styleMode?: SlideStyleMode;
+  canvasOverrides?: Record<string, NodeOverride>;
+  placedAssets?: PlacedAsset[];
+  placedTexts?: PlacedText[];
 }
 
 export interface ProjectSlides {

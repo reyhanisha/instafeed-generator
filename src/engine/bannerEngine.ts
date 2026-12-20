@@ -254,10 +254,32 @@ export interface LoadedImagesResult {
   revokeAll: () => void;
 }
 
+const decodedBlobImageCache = new WeakMap<Blob, HTMLImageElement>();
+
+export async function decodeImageFromBlob(blob: Blob): Promise<HTMLImageElement> {
+  const cached = decodedBlobImageCache.get(blob);
+  if (cached && cached.complete && cached.naturalWidth > 0) {
+    return cached;
+  }
+
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Gagal memuat gambar.'));
+      el.src = url;
+    });
+    decodedBlobImageCache.set(blob, img);
+    return img;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export async function loadSlotsMediaImages(
   slotsMedia: Record<string, Blob | null>
 ): Promise<LoadedImagesResult> {
-  const objectUrls: string[] = [];
   const images: Record<string, HTMLImageElement | null> = {};
 
   const entries = Object.entries(slotsMedia);
@@ -268,17 +290,8 @@ export async function loadSlotsMediaImages(
         return;
       }
 
-      const url = URL.createObjectURL(blob);
-      objectUrls.push(url);
-
       try {
-        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-          const el = new Image();
-          el.onload = () => resolve(el);
-          el.onerror = () => reject(new Error(`Gagal memuat gambar untuk slot ${slotId}`));
-          el.src = url;
-        });
-        images[slotId] = img;
+        images[slotId] = await decodeImageFromBlob(blob);
       } catch {
         images[slotId] = null;
       }
@@ -288,9 +301,7 @@ export async function loadSlotsMediaImages(
   return {
     images,
     revokeAll: () => {
-      for (const url of objectUrls) {
-        URL.revokeObjectURL(url);
-      }
+      // Cached images hold decoded bitmaps cleanly; object URLs are already revoked per decode
     },
   };
 }
@@ -539,7 +550,8 @@ export interface RenderedSlice {
 
 export async function renderFullResSlices(
   theme: ThemePlugin,
-  project: ProjectRecord
+  project: ProjectRecord,
+  options?: { previewScale?: number }
 ): Promise<RenderedSlice[]> {
   if (theme.engine === '3d') {
     return render3DFullResSlices(theme, project);
@@ -547,13 +559,16 @@ export async function renderFullResSlices(
 
   const { width, height, format } = getProjectCanvasDimensions(project, theme);
   const spec = getFormatSpec(format);
+  const renderScale = options?.previewScale ?? 1;
+  const stageW = Math.round(width * renderScale);
+  const stageH = Math.round(height * renderScale);
 
   const container = document.createElement('div');
   container.style.position = 'fixed';
   container.style.left = '-99999px';
   container.style.top = '-99999px';
-  container.style.width = `${width}px`;
-  container.style.height = `${height}px`;
+  container.style.width = `${stageW}px`;
+  container.style.height = `${stageH}px`;
   document.body.appendChild(container);
 
   const [loaded, loadedAssets] = await Promise.all([
@@ -562,8 +577,10 @@ export async function renderFullResSlices(
   ]);
   const stage = new Konva.Stage({
     container,
-    width,
-    height,
+    width: stageW,
+    height: stageH,
+    scaleX: renderScale,
+    scaleY: renderScale,
   });
 
   try {
@@ -578,10 +595,10 @@ export async function renderFullResSlices(
     for (const region of spec.slices) {
       // Canvas toDataURL produces a clean PNG without EXIF/XMP/C2PA metadata
       const dataUrl = stage.toDataURL({
-        x: region.x,
-        y: region.y,
-        width: region.width,
-        height: region.height,
+        x: Math.round(region.x * renderScale),
+        y: Math.round(region.y * renderScale),
+        width: Math.round(region.width * renderScale),
+        height: Math.round(region.height * renderScale),
         pixelRatio: 1,
         mimeType: 'image/png',
       });

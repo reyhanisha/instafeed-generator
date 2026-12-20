@@ -7,7 +7,19 @@ import { render3DThemeSnapshotDataUrl } from './threeEngine';
 
 const previewCache = new Map<string, string>();
 let sampleImagesPromise: Promise<HTMLImageElement[]> | null = null;
-let webglPreviewQueue: Promise<void> = Promise.resolve();
+let previewRenderQueue: Promise<void> = Promise.resolve();
+
+function enqueuePreviewTask<T>(fn: () => Promise<T>): Promise<T> {
+  const next = previewRenderQueue.then(async () => {
+    await new Promise<void>((r) => setTimeout(r, 0));
+    return fn();
+  });
+  previewRenderQueue = next.then(
+    () => undefined,
+    () => undefined
+  );
+  return next;
+}
 
 const SAMPLE_PALETTES = [
   ['#38BDF8', '#BAE6FD', '#1D4ED8'],
@@ -117,113 +129,119 @@ export async function renderThemePreviewDataUrl(
   const cached = previewCache.get(cacheKey);
   if (cached) return cached;
 
-  if (theme.engine === '3d') {
+  return enqueuePreviewTask(async () => {
+    const cachedAgain = previewCache.get(cacheKey);
+    if (cachedAgain) return cachedAgain;
+
+    if (theme.engine === '3d') {
+      const samples = await getSampleImages();
+      const photos: Record<string, HTMLImageElement | null> = {};
+      theme.slots.forEach((slot, idx) => {
+        photos[slot.id] = samples[idx % samples.length];
+      });
+
+      const snapshotUrl = render3DThemeSnapshotDataUrl(
+        theme,
+        topColor,
+        bottomColor,
+        photos,
+        {
+          hiRes,
+          backdropStyle,
+        }
+      );
+
+      const url = snapshotUrl || render3DFallbackPreview(topColor, bottomColor);
+      previewCache.set(cacheKey, url);
+      return url;
+    }
+
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      await Promise.race([
+        document.fonts.ready,
+        new Promise((resolve) => setTimeout(resolve, 600)),
+      ]);
+    }
+
     const samples = await getSampleImages();
     const photos: Record<string, HTMLImageElement | null> = {};
     theme.slots.forEach((slot, idx) => {
       photos[slot.id] = samples[idx % samples.length];
     });
 
-    const snapshotUrl = await new Promise<string | null>((resolve) => {
-      webglPreviewQueue = webglPreviewQueue.then(() => {
-        const res = render3DThemeSnapshotDataUrl(theme, topColor, bottomColor, photos, {
-          hiRes,
-          backdropStyle,
-        });
-        resolve(res);
-      });
-    });
+    const texts: Record<string, string> = {};
+    for (const field of theme.fields) {
+      texts[field.id] = field.default;
+    }
 
-    const url = snapshotUrl || render3DFallbackPreview(topColor, bottomColor);
-    previewCache.set(cacheKey, url);
-    return url;
-  }
+    const spec = getFormatSpec(theme.format ?? 'grid3');
+    const logicalW = spec.width;
+    const logicalH = spec.height;
+    const previewScale = hiRes
+      ? spec.format === 'single'
+        ? 0.56
+        : spec.format === 'grid2'
+          ? 0.42
+          : 0.28
+      : spec.format === 'single'
+        ? 0.22
+        : spec.format === 'grid2'
+          ? 0.18
+          : 0.13;
+    const width = Math.round(logicalW * previewScale);
+    const height = Math.round(logicalH * previewScale);
 
-  if (typeof document !== 'undefined' && document.fonts?.ready) {
-    await Promise.race([
-      document.fonts.ready,
-      new Promise((resolve) => setTimeout(resolve, 600)),
-    ]);
-  }
+    const container = document.createElement('div');
+    container.style.position = 'fixed';
+    container.style.left = '-99999px';
+    container.style.top = '-99999px';
+    container.style.width = `${width}px`;
+    container.style.height = `${height}px`;
+    document.body.appendChild(container);
 
-  const samples = await getSampleImages();
-  const photos: Record<string, HTMLImageElement | null> = {};
-  theme.slots.forEach((slot, idx) => {
-    photos[slot.id] = samples[idx % samples.length];
-  });
-
-  const texts: Record<string, string> = {};
-  for (const field of theme.fields) {
-    texts[field.id] = field.default;
-  }
-
-  const spec = getFormatSpec(theme.format ?? 'grid3');
-  const logicalW = spec.width;
-  const logicalH = spec.height;
-  const previewScale = hiRes
-    ? spec.format === 'single'
-      ? 0.56
-      : spec.format === 'grid2'
-        ? 0.42
-        : 0.28
-    : spec.format === 'single'
-      ? 0.25
-      : spec.format === 'grid2'
-        ? 0.2
-        : 0.14;
-  const width = Math.round(logicalW * previewScale);
-  const height = Math.round(logicalH * previewScale);
-
-  const container = document.createElement('div');
-  container.style.position = 'fixed';
-  container.style.left = '-99999px';
-  container.style.top = '-99999px';
-  container.style.width = `${width}px`;
-  container.style.height = `${height}px`;
-  document.body.appendChild(container);
-
-  const stage = new Konva.Stage({
-    container,
-    width,
-    height,
-    scaleX: previewScale,
-    scaleY: previewScale,
-  });
-
-  try {
-    const helpers = createCanvasHelpers({
-      photos,
-      assets: {},
-      overrides: {},
-      backdropStyle,
-      interactive: false,
-    });
-
-    theme.renderBanner(stage, {
-      width: logicalW,
-      height: logicalH,
-      photos,
-      texts,
-      seamTop: { color: topColor, type: 'smooth-gradient', height: 160 },
-      seamBottom: { color: bottomColor, type: 'smooth-gradient', height: 160 },
-      helpers,
-    });
-
-    stage.draw();
-    const dataUrl = stage.toDataURL({
-      x: 0,
-      y: 0,
+    const stage = new Konva.Stage({
+      container,
       width,
       height,
-      pixelRatio: 1,
-      mimeType: 'image/png',
+      scaleX: previewScale,
+      scaleY: previewScale,
     });
-    previewCache.set(cacheKey, dataUrl);
-    return dataUrl;
-  } catch {
-    return '';
-  } finally {
-    stage.destroy();
-    container.remove();
-  }
+
+    try {
+      const helpers = createCanvasHelpers({
+        photos,
+        assets: {},
+        overrides: {},
+        backdropStyle,
+        interactive: false,
+      });
+
+      theme.renderBanner(stage, {
+        width: logicalW,
+        height: logicalH,
+        photos,
+        texts,
+        seamTop: { color: topColor, type: 'smooth-gradient', height: 160 },
+        seamBottom: { color: bottomColor, type: 'smooth-gradient', height: 160 },
+        helpers,
+      });
+
+      stage.draw();
+      const dataUrl = stage.toDataURL({
+        x: 0,
+        y: 0,
+        width,
+        height,
+        pixelRatio: 1,
+        mimeType: 'image/png',
+      });
+      previewCache.set(cacheKey, dataUrl);
+      return dataUrl;
+    } catch {
+      return '';
+    } finally {
+      stage.destroy();
+      container.remove();
+    }
+  });
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import { getBackdropStyleCss } from '../engine/romanticProps';
 import { renderThemePreviewDataUrl } from '../engine/themePreview';
@@ -22,8 +22,30 @@ export function ThemePreviewCard({
   backdropStyle,
 }: ThemePreviewCardProps) {
   const [previewUrl, setPreviewUrl] = useState<string>('');
+  const [inView, setInView] = useState<boolean>(false);
+  const cardRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
+    const el = cardRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setInView(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setInView(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '160px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!inView) return;
     let cancelled = false;
     renderThemePreviewDataUrl(theme, seamTopOverride, seamBottomOverride, {
       backdropStyle,
@@ -33,7 +55,7 @@ export function ThemePreviewCard({
     return () => {
       cancelled = true;
     };
-  }, [theme, seamTopOverride, seamBottomOverride, backdropStyle]);
+  }, [inView, theme, seamTopOverride, seamBottomOverride, backdropStyle]);
 
   const format = theme.format ?? 'grid3';
   const Wrapper = onSelect ? 'button' : 'div';
@@ -56,6 +78,9 @@ export function ThemePreviewCard({
 
   return (
     <Wrapper
+      ref={(node: HTMLElement | null) => {
+        cardRef.current = node;
+      }}
       {...(onSelect ? { type: 'button' as const, onClick: onSelect } : {})}
       className={`group studio-card-motion flex w-full flex-col overflow-hidden rounded-[var(--radius-sm)] text-left border ${
         onSelect ? 'cursor-pointer' : ''

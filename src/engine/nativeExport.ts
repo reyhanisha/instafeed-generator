@@ -92,8 +92,8 @@ export async function saveBlobToDevice(
 
 export async function saveProjectFilesAndShareOnNative(
   items: { fileName: string; blob: Blob }[],
-  zipBlob: Blob,
-  folderName: string
+  folderName: string,
+  zipBlob?: Blob | null
 ): Promise<{ savedLocation: string }> {
   await ensureLegacyStoragePermission();
 
@@ -135,34 +135,35 @@ export async function saveProjectFilesAndShareOnNative(
     }
   }
 
-  // Also save the .zip bundle in Documents/IGMemoryStudio/<folderName>.zip
-  const zipRelPath = `IGMemoryStudio/${folderName}.zip`;
-  const zipBase64 = await blobToBase64(zipBlob);
   let zipUri: string | null = null;
-  try {
-    await Filesystem.writeFile({
-      path: zipRelPath,
-      data: zipBase64,
-      directory: Directory.Documents,
-      recursive: true,
-    });
-    const res = await Filesystem.getUri({
-      path: zipRelPath,
-      directory: Directory.Documents,
-    });
-    zipUri = res.uri;
-  } catch {
-    await Filesystem.writeFile({
-      path: zipRelPath,
-      data: zipBase64,
-      directory: Directory.Cache,
-      recursive: true,
-    });
-    const res = await Filesystem.getUri({
-      path: zipRelPath,
-      directory: Directory.Cache,
-    });
-    zipUri = res.uri;
+  if (zipBlob) {
+    const zipRelPath = `IGMemoryStudio/${folderName}.zip`;
+    const zipBase64 = await blobToBase64(zipBlob);
+    try {
+      await Filesystem.writeFile({
+        path: zipRelPath,
+        data: zipBase64,
+        directory: Directory.Documents,
+        recursive: true,
+      });
+      const res = await Filesystem.getUri({
+        path: zipRelPath,
+        directory: Directory.Documents,
+      });
+      zipUri = res.uri;
+    } catch {
+      await Filesystem.writeFile({
+        path: zipRelPath,
+        data: zipBase64,
+        directory: Directory.Cache,
+        recursive: true,
+      });
+      const res = await Filesystem.getUri({
+        path: zipRelPath,
+        directory: Directory.Cache,
+      });
+      zipUri = res.uri;
+    }
   }
 
   try {

@@ -7,15 +7,18 @@ import {
   Film,
   ImagePlus,
   Layers,
+  Sliders,
   Trash2,
   Video,
 } from 'lucide-react';
 import { captureVideoFrameAsPng } from '../engine/slideRenderer';
-import type { ProjectRecord, ProjectSlides, SlideItem } from '../types/studio';
+import type { ProjectRecord, ProjectSlides, SlideItem, ThemePlugin } from '../types/studio';
 import { DriveMediaPickerModal } from './DriveMediaPickerModal';
+import { SlideCanvasEditorModal } from './SlideCanvasEditorModal';
 
 interface StepSlidesEditorProps {
   project: ProjectRecord;
+  theme: ThemePlugin;
   onChange: (patch: Partial<ProjectRecord>) => void;
   onNext: () => void;
 }
@@ -28,11 +31,17 @@ const FEED_TABS: { key: FeedKey; code: string; label: string; coverFile: string 
   { key: 'left', code: '03', label: 'Feed Kiri (Upload #3)', coverFile: '03_Kiri_Slide1_Cover.png' },
 ];
 
-export function StepSlidesEditor({ project, onChange, onNext }: StepSlidesEditorProps) {
+export function StepSlidesEditor({
+  project,
+  theme,
+  onChange,
+  onNext,
+}: StepSlidesEditorProps) {
   const [activeFeed, setActiveFeed] = useState<FeedKey>('right');
   const [mediaUrls, setMediaUrls] = useState<Record<string, string>>({});
   const [coverUrls, setCoverUrls] = useState<Record<string, string>>({});
   const [drivePickerOpen, setDrivePickerOpen] = useState(false);
+  const [editingSlideId, setEditingSlideId] = useState<string | null>(null);
   const videoRefs = useRef<Record<string, HTMLVideoElement | null>>({});
 
   const isSingle = project.format === 'single';
@@ -283,27 +292,47 @@ export function StepSlidesEditor({ project, onChange, onNext }: StepSlidesEditor
                 </div>
 
                 {slide.kind === 'photo' ? (
-                  <div className="mt-3 flex items-center justify-between gap-2">
-                    <span className="text-[11px] text-[var(--color-ink-2)]">Gaya Render:</span>
-                    <div className="flex border border-[var(--color-rule)]">
-                      {(['themed', 'original'] as const).map((mode) => {
-                        const active = (slide.styleMode ?? 'themed') === mode;
-                        return (
-                          <button
-                            key={mode}
-                            type="button"
-                            onClick={() => handleUpdateSlide(slide.id, { styleMode: mode })}
-                            className={`px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
-                              active
-                                ? 'bg-[var(--color-accent)] text-[var(--color-accent-ink)]'
-                                : 'bg-[var(--color-paper-2)] text-[var(--color-ink-2)]'
-                            }`}
-                          >
-                            {mode === 'themed' ? 'Tema' : 'Original'}
-                          </button>
-                        );
-                      })}
+                  <div className="mt-3 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-[var(--color-ink-2)]">Gaya Render:</span>
+                      <div className="flex border border-[var(--color-rule)]">
+                        {(['themed', 'original'] as const).map((mode) => {
+                          const active = (slide.styleMode ?? 'themed') === mode;
+                          return (
+                            <button
+                              key={mode}
+                              type="button"
+                              onClick={() => handleUpdateSlide(slide.id, { styleMode: mode })}
+                              className={`px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
+                                active
+                                  ? 'bg-[var(--color-accent)] text-[var(--color-accent-ink)]'
+                                  : 'bg-[var(--color-paper-2)] text-[var(--color-ink-2)]'
+                              }`}
+                            >
+                              {mode === 'themed' ? 'Tema' : 'Original'}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setEditingSlideId(slide.id)}
+                      className="studio-btn-ghost w-full min-h-[34px] justify-between rounded-[var(--radius-xs)] px-3 py-1.5 text-xs"
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <Sliders className="h-3.5 w-3.5 text-[var(--color-accent)]" />
+                        <span>Edit Kanvas Slide</span>
+                      </span>
+                      {(slide.placedTexts?.length ||
+                        slide.placedAssets?.length ||
+                        Object.keys(slide.canvasOverrides || {}).length > 0) && (
+                        <span className="rounded-full bg-[var(--color-accent)]/15 px-2 py-0.5 font-mono-tech text-[9px] text-[var(--color-accent)]">
+                          DIEDIT
+                        </span>
+                      )}
+                    </button>
                   </div>
                 ) : (
                   <div className="mt-3 space-y-2 border-t border-[var(--color-rule)] pt-2.5">
@@ -410,6 +439,18 @@ export function StepSlidesEditor({ project, onChange, onNext }: StepSlidesEditor
           };
           updateFeedSlides([...currentSlides, added]);
           setDrivePickerOpen(false);
+        }}
+      />
+
+      <SlideCanvasEditorModal
+        open={editingSlideId !== null}
+        slide={currentSlides.find((s) => s.id === editingSlideId) ?? null}
+        slideNumber={Math.max(2, currentSlides.findIndex((s) => s.id === editingSlideId) + 2)}
+        project={project}
+        theme={theme}
+        onClose={() => setEditingSlideId(null)}
+        onUpdateSlide={(patch) => {
+          if (editingSlideId) handleUpdateSlide(editingSlideId, patch);
         }}
       />
     </div>

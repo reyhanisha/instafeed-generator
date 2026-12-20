@@ -66,7 +66,7 @@ export function Header({
   // Active project mode: frosted modern Workbench Top Bar with pill stepper
   if (onBackToProjects) {
     return (
-      <header className="sticky top-0 z-30 border-b border-[var(--color-rule)] bg-[var(--color-paper)]/90 pt-[var(--safe-top)] backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[var(--color-rule)] bg-[var(--color-paper)]/96 pt-[var(--safe-top)] backdrop-blur-xs">
         <div className="flex h-14 items-center justify-between gap-3 px-3 sm:px-5">
           <div className="flex min-w-0 items-center gap-2.5">
             <button
@@ -211,7 +211,7 @@ export function Header({
       </aside>
 
       {/* Mobile Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-[var(--color-rule)] bg-[var(--color-paper)]/90 pt-[var(--safe-top)] backdrop-blur-md md:hidden">
+      <header className="sticky top-0 z-30 border-b border-[var(--color-rule)] bg-[var(--color-paper)]/96 pt-[var(--safe-top)] backdrop-blur-xs md:hidden">
         <div className="flex h-12 items-center justify-between px-4">
           <div className="flex items-center gap-2">
             <StudioLogo size={26} className="shadow-xs" />
@@ -238,7 +238,7 @@ export function Header({
       {/* Mobile Pinned Bottom Dock */}
       <nav
         aria-label="Navigasi Studio Mobile"
-        className="fixed right-0 bottom-0 left-0 z-30 flex overflow-x-auto border-t border-[var(--color-rule)] bg-[var(--color-paper)]/95 pb-[var(--safe-bottom)] backdrop-blur-md md:hidden"
+        className="fixed right-0 bottom-0 left-0 z-30 flex overflow-x-auto border-t border-[var(--color-rule)] bg-[var(--color-paper)]/96 pb-[var(--safe-bottom)] backdrop-blur-xs md:hidden"
       >
         {WORKSPACE_TABS.map((tab) => {
           const Icon = tab.icon;

@@ -263,6 +263,7 @@ export function App() {
             {currentStep === 3 && (
               <StepSlidesEditor
                 project={activeProject}
+                theme={activeTheme}
                 onChange={handlePatchActiveProject}
                 onNext={() => setCurrentStep(4)}
               />

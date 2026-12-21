@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run src",
+    "fetch:bg-model": "node scripts/fetch-bg-model.mjs",
     "cap:sync": "npm run build && npx cap sync android"
   },
   "dependencies": {
@@ -17,10 +18,12 @@
     "@capacitor/filesystem": "^9.0.0",
     "@capacitor/haptics": "^9.0.0",
     "@capacitor/share": "^9.0.2",
+    "@imgly/background-removal": "^1.7.0",
     "dexie": "^4.0.11",
     "jszip": "^3.10.1",
     "konva": "^9.3.18",
     "lucide-react": "^0.475.0",
+    "onnxruntime-web": "1.21.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "three": "^0.187.0"

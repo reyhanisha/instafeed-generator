@@ -1,5 +1,6 @@
 import { studioDb } from '../db/studioDb';
 import { BUILT_IN_PIXEL_STICKERS, pixelGridToSvg } from './pixelArtProps';
+import { UNIQUE_ROMANTIC_STICKERS } from './uniqueStickers';
 import type { AssetRecord, AssetType } from '../types/studio';
 
 export function sanitizeAssetId(raw: string): string {
@@ -53,6 +54,7 @@ export async function deleteStoredAsset(id: string): Promise<void> {
 }
 
 const PIXEL_STICKERS_SEED_KEY = 'ig_studio_pixel_stickers_seeded_v1';
+const UNIQUE_STICKERS_SEED_KEY = 'ig_studio_unique_stickers_seeded_v1';
 
 /**
  * Converts a custom pixel-art grid & palette into an SVG sticker in Asset Library.
@@ -77,19 +79,12 @@ export async function savePixelGridAsSticker(
   return record;
 }
 
-/**
- * Seeds built-in pixel-art sprites & washi strips into Asset Library once (or when forced).
- */
-export async function seedBuiltInPixelStickers(options?: { force?: boolean }): Promise<number> {
-  const force = options?.force === true;
-  if (!force && typeof localStorage !== 'undefined') {
-    if (localStorage.getItem(PIXEL_STICKERS_SEED_KEY) === '1') {
-      return 0;
-    }
-  }
-
-  let count = 0;
-  for (const spec of BUILT_IN_PIXEL_STICKERS) {
+async function upsertBuiltInStickerSpecs(
+  specs: ReadonlyArray<{ id: string; label: string; svg: string }>,
+  force: boolean
+): Promise<number> {
+  let inserted = 0;
+  for (const spec of specs) {
     const existing = force ? undefined : await studioDb.assets.get(spec.id);
     if (force || !existing) {
       await studioDb.assets.put({
@@ -99,13 +94,47 @@ export async function seedBuiltInPixelStickers(options?: { force?: boolean }): P
         blob: new Blob([spec.svg], { type: 'image/svg+xml' }),
         createdAt: Date.now(),
       });
-      count += 1;
+      inserted += 1;
+    }
+  }
+  return inserted;
+}
+
+/**
+ * Seeds built-in pixel-art sprites, washi strips, and unique vector/die-cut
+ * romantic stickers into Asset Library once (or when forced).
+ */
+export async function seedBuiltInPixelStickers(options?: { force?: boolean }): Promise<number> {
+  const force = options?.force === true;
+  const pixelDone =
+    !force &&
+    typeof localStorage !== 'undefined' &&
+    localStorage.getItem(PIXEL_STICKERS_SEED_KEY) === '1';
+  const uniqueDone =
+    !force &&
+    typeof localStorage !== 'undefined' &&
+    localStorage.getItem(UNIQUE_STICKERS_SEED_KEY) === '1';
+
+  if (pixelDone && uniqueDone) {
+    return 0;
+  }
+
+  let count = 0;
+
+  if (!pixelDone) {
+    count += await upsertBuiltInStickerSpecs(BUILT_IN_PIXEL_STICKERS, force);
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(PIXEL_STICKERS_SEED_KEY, '1');
     }
   }
 
-  if (typeof localStorage !== 'undefined') {
-    localStorage.setItem(PIXEL_STICKERS_SEED_KEY, '1');
+  if (!uniqueDone) {
+    count += await upsertBuiltInStickerSpecs(UNIQUE_ROMANTIC_STICKERS, force);
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(UNIQUE_STICKERS_SEED_KEY, '1');
+    }
   }
+
   return count;
 }
 

@@ -11,6 +11,11 @@ import { fullBleedArchAuraTheme } from './fullBleedArchAuraTheme';
 import { fullBleedFirstPictTheme } from './fullBleedFirstPictTheme';
 import { fullBleedPixelHorizonTheme } from './fullBleedPixelHorizonTheme';
 import { galleryPlinth3dTheme } from './galleryPlinth3dTheme';
+import {
+  posterCobaltAuraTheme,
+  posterPureFloatTheme,
+  posterSkyGlowTheme,
+} from './romanticPosterThemes';
 import { aquaArchPool3dTheme } from './aquaArchPool3dTheme';
 import { retroCrtDesk3dTheme } from './retroCrtDesk3dTheme';
 import { voxelCloudDiorama3dTheme } from './voxelCloudDiorama3dTheme';
@@ -19,6 +24,9 @@ export const BUILT_IN_THEMES: ThemePlugin[] = [
   fullBleedFirstPictTheme,
   fullBleedPixelHorizonTheme,
   fullBleedArchAuraTheme,
+  posterSkyGlowTheme,
+  posterCobaltAuraTheme,
+  posterPureFloatTheme,
   coupleCinemaTheme,
   coupleLetterTheme,
   couplePolaroidDateTheme,

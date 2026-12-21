@@ -3,7 +3,10 @@ import { loadAllAssetImages } from './assetManager';
 import { createCanvasHelpers } from './canvasHelpers';
 import { render3DFullResSlices } from './threeEngine';
 import type {
+  BannerHelpers,
   NodeOverride,
+  PlacedAsset,
+  PlacedText,
   ProjectFormat,
   ProjectRecord,
   ThemePlugin,
@@ -306,6 +309,121 @@ export async function loadSlotsMediaImages(
   };
 }
 
+type OverlayEntry =
+  | { kind: 'asset'; key: string; index: number; order: number; asset: PlacedAsset }
+  | { kind: 'text'; key: string; index: number; order: number; text: PlacedText };
+
+function buildSortedOverlayEntries(
+  placedAssets: PlacedAsset[] = [],
+  placedTexts: PlacedText[] = []
+): OverlayEntry[] {
+  const entries: OverlayEntry[] = [
+    ...placedAssets.map((asset, index) => ({
+      kind: 'asset' as const,
+      key: `asset:${asset.instanceId}`,
+      index,
+      order: asset.zOrder ?? index,
+      asset,
+    })),
+    ...placedTexts.map((text, index) => ({
+      kind: 'text' as const,
+      key: `text:${text.id}`,
+      index,
+      order: text.zOrder ?? 1000 + index,
+      text,
+    })),
+  ];
+
+  entries.sort((a, b) => a.order - b.order);
+  return entries;
+}
+
+/**
+ * Reorders a user-placed cutout sticker or custom text across the unified
+ * overlay stack so cutout photos can sit either in front of or behind texts.
+ */
+export function reorderUserOverlayNode(
+  placedAssets: PlacedAsset[] = [],
+  placedTexts: PlacedText[] = [],
+  selectedNodeId: string,
+  direction: 'forward' | 'backward' | 'front' | 'back'
+): { placedAssets: PlacedAsset[]; placedTexts: PlacedText[] } | null {
+  const entries = buildSortedOverlayEntries(placedAssets, placedTexts);
+  const idx = entries.findIndex((e) => e.key === selectedNodeId);
+  if (idx === -1 || entries.length < 2) return null;
+
+  let targetIdx = idx;
+  if (direction === 'forward') targetIdx = Math.min(entries.length - 1, idx + 1);
+  else if (direction === 'backward') targetIdx = Math.max(0, idx - 1);
+  else if (direction === 'front') targetIdx = entries.length - 1;
+  else if (direction === 'back') targetIdx = 0;
+
+  if (targetIdx === idx) return null;
+
+  const reordered = [...entries];
+  const [moved] = reordered.splice(idx, 1);
+  reordered.splice(targetIdx, 0, moved);
+
+  const nextAssets = placedAssets.map((a) => ({ ...a }));
+  const nextTexts = placedTexts.map((t) => ({ ...t }));
+
+  reordered.forEach((entry, rank) => {
+    const zOrder = (rank + 1) * 10;
+    if (entry.kind === 'asset') {
+      nextAssets[entry.index].zOrder = zOrder;
+    } else {
+      nextTexts[entry.index].zOrder = zOrder;
+    }
+  });
+
+  return { placedAssets: nextAssets, placedTexts: nextTexts };
+}
+
+export function renderUserOverlaysLayer(
+  stage: Konva.Stage,
+  helpers: BannerHelpers,
+  placedAssets: PlacedAsset[] = [],
+  placedTexts: PlacedText[] = [],
+  defaultTextWidth = 840
+): void {
+  const entries = buildSortedOverlayEntries(placedAssets, placedTexts);
+  if (entries.length === 0) return;
+
+  const overlayLayer = new Konva.Layer({ name: 'user-overlays' });
+  for (const entry of entries) {
+    if (entry.kind === 'asset') {
+      const placed = entry.asset;
+      helpers.drawAsset(overlayLayer, {
+        id: placed.instanceId,
+        assetId: placed.assetId,
+        x: placed.x,
+        y: placed.y,
+        width: placed.width,
+        height: placed.height,
+        rotation: placed.rotation,
+        opacity: placed.opacity,
+      });
+    } else {
+      const item = entry.text;
+      helpers.drawEditorialText(overlayLayer, {
+        id: item.id,
+        text: item.text,
+        x: item.x,
+        y: item.y,
+        width: item.width ?? defaultTextWidth,
+        fontSize: item.fontSize,
+        fontFamily: item.fontFamily,
+        fontStyle: item.fontStyle ?? 'normal',
+        fill: item.fill,
+        align: item.align ?? 'center',
+        letterSpacing: item.letterSpacing ?? 0,
+        rotation: item.rotation ?? 0,
+      });
+    }
+  }
+  stage.add(overlayLayer);
+}
+
 export interface RenderStageOptions {
   images: Record<string, HTMLImageElement | null>;
   assetImages?: Record<string, HTMLImageElement | null>;
@@ -366,43 +484,13 @@ export function renderBannerToStage(
     stage.add(errorLayer);
   }
 
-  if (project.placedAssets && project.placedAssets.length > 0) {
-    const stickerLayer = new Konva.Layer({ name: 'stickers' });
-    for (const placed of project.placedAssets) {
-      helpers.drawAsset(stickerLayer, {
-        id: placed.instanceId,
-        assetId: placed.assetId,
-        x: placed.x,
-        y: placed.y,
-        width: placed.width,
-        height: placed.height,
-        rotation: placed.rotation,
-        opacity: placed.opacity,
-      });
-    }
-    stage.add(stickerLayer);
-  }
-
-  if (project.placedTexts && project.placedTexts.length > 0) {
-    const customTextLayer = new Konva.Layer({ name: 'custom-texts' });
-    for (const item of project.placedTexts) {
-      helpers.drawEditorialText(customTextLayer, {
-        id: item.id,
-        text: item.text,
-        x: item.x,
-        y: item.y,
-        width: item.width ?? (isSingle ? 720 : 900),
-        fontSize: item.fontSize,
-        fontFamily: item.fontFamily,
-        fontStyle: item.fontStyle ?? 'normal',
-        fill: item.fill,
-        align: item.align ?? 'center',
-        letterSpacing: item.letterSpacing ?? 0,
-        rotation: item.rotation ?? 0,
-      });
-    }
-    stage.add(customTextLayer);
-  }
+  renderUserOverlaysLayer(
+    stage,
+    helpers,
+    project.placedAssets,
+    project.placedTexts,
+    isSingle ? 720 : 900
+  );
 
   if (options.showGuides) {
     const guideLayer = new Konva.Layer({ name: 'guides', listening: false });

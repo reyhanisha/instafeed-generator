@@ -390,6 +390,7 @@ export interface PlacedAsset {
   height: number;
   rotation?: number;
   opacity?: number;
+  zOrder?: number;
 }
 
 export interface PlacedText {
@@ -405,6 +406,7 @@ export interface PlacedText {
   align?: 'left' | 'center' | 'right';
   letterSpacing?: number;
   rotation?: number;
+  zOrder?: number;
 }
 
 export interface Camera3DState {

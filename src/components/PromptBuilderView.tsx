@@ -130,6 +130,23 @@ const QUICK_STARTER_MODES: {
     },
   },
   {
+    id: 'romantic-blue-poster',
+    label: 'Full-Bleed Awan & Shape',
+    desc: 'Foto full 100% ditutup awan lembut, gradasi pekat, & shape lengkung',
+    patch: {
+      externalImageMode: false,
+      artDirection: 'romantic-blue-white-poster',
+      slotCount: 1,
+      seamTopColor: '#EFF6FF',
+      seamBottomColor: '#2563EB',
+      backdropStyle: 'radial-halo',
+      noTextMode: false,
+      textFields: [{ id: 'note', label: 'Tanggal / Kata Singkat', defaultValue: '21 · 12' }],
+      slotStyleNotes:
+        'Foto 100% penuh kanvas tanpa frame kotak; tutup tepi atas & bawah foto dengan gumpalan awan lembut, gradasi warna menutup penuh ke seam, serta shape lengkung transparan.',
+    },
+  },
+  {
     id: 'external-ref',
     label: 'Tiru Gambar Luar',
     desc: 'Pakai konsep gambar referensi + tone kamu',

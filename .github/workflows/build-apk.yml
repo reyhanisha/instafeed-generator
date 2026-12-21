@@ -44,6 +44,9 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Bundle offline AI background removal model for APK
+        run: npm run fetch:bg-model
+
       - name: Build web app & sync Capacitor Android
         env:
           VITE_SYNC_GAS_URL: ${{ secrets.VITE_SYNC_GAS_URL || vars.VITE_SYNC_GAS_URL || '' }}

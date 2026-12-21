@@ -254,7 +254,7 @@ export function DriveMediaPickerModal({
 
   return (
     <div
-      className="studio-backdrop-enter fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-xs md:items-center md:p-6"
+      className="studio-backdrop-enter fixed inset-0 z-[110] flex items-end justify-center bg-black/70 p-0 backdrop-blur-xs md:items-center md:p-6"
       onClick={() => {
         if (!downloading) onClose();
       }}

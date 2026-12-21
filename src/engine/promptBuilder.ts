@@ -9,6 +9,7 @@ import type {
 import { BACKDROP_GRADIENT_STYLES } from './romanticProps';
 
 export type ArtDirectionPreset =
+  | 'romantic-blue-white-poster'
   | 'full-bleed-pixel-mist'
   | 'fresh-blue-pixel-couple'
   | 'fresh-blue-scrapbook'
@@ -66,6 +67,12 @@ export const ART_DIRECTION_PRESETS: {
   label: string;
   summary: string;
 }[] = [
+  {
+    id: 'romantic-blue-white-poster',
+    label: 'Full-Bleed Awan & Shape Overlay (Minim Teks)',
+    summary:
+      'Foto 100% penuh kanvas (full-bleed) TANPA kotak frame, tepi atas/bawah ditutup elemen awan realistis lembut, gradasi warna seam menutup penuh, serta shape lengkung/cahaya dengan 0–1 teks opsional singkat.',
+  },
   {
     id: 'full-bleed-pixel-mist',
     label: 'Full-Bleed Foto Penuh + Mist',
@@ -231,6 +238,7 @@ export function buildThemePrompt(
     : `  fields: [\n${fieldsArray}\n  ],`;
 
   const isFullBleed = form.artDirection === 'full-bleed-pixel-mist';
+  const isRomanticBluePoster = form.artDirection === 'romantic-blue-white-poster';
   const isExternalRef = form.externalImageMode === true;
   const copyFocusList = form.referenceCopyFocus?.length
     ? form.referenceCopyFocus
@@ -260,10 +268,15 @@ ${form.referenceImageNotes?.trim() ? `4. ARAHAN KHUSUS GAMBAR REFERENSI:\n   ${f
     ? `2. COMPOSITION RULES (FULL-BLEED SEAMLESS MODE):
    - Gambar slot foto utama penuh kanvas (\`x: 0, y: 0, width, height\`) pada layer foto TANPA kotak card opak atau polaroid yang mengecilkan foto.
    - Tambahkan \`overlayLayer\` dengan \`listening: false\` di atas foto (agar foto tetap bisa diklik/geser) berisi: (a) gradasi kabut tipis dari \`seamTop.color\` (alpha 0.85 → 0 di ~22% tinggi atas) & \`seamBottom.color\` (alpha 0.9 → 0 di ~25% tinggi bawah), (b) garis bingkai hairline putih tipis + \`drawPixelCornerAccents\`, dan (c) elemen pixel-art di area tepi agar bagian tengah wajah/subjek tetap bersih.`
-    : isExternalRef
-      ? `2. COMPOSITION RULES (ADAPTASI REFERENSI GAMBAR):
+    : isRomanticBluePoster
+      ? `2. COMPOSITION RULES (FULL-BLEED + AWAN & SHAPE OVERLAY):
+   - WAJIB menggambar slot foto utama 100% penuh kanvas (\`x: 0, y: 0, width, height\`) TANPA mengecilkannya ke dalam kotak card atau bingkai polaroid.
+   - Tambahkan \`overlayLayer\` dengan \`listening: false\` di atas foto yang BENAR-BENAR menutup pinggir atas/bawah foto dengan: (a) gradasi warna opaque-to-transparent tebal dari \`seamTop.color\` & \`seamBottom.color\` (alpha ~0.95 → 0), (b) gumpalan awan volumetrik lembut dari tumpukan radial circle atau shape lengkung organik (\`Konva.Line\` closed smooth bezier), serta (c) sorot cahaya/aksen halus tanpa menutupi wajah di tengah.
+   - DILARANG menaruh kotak checklist, bullet info, atau paragraf ramai; maksimal 0–1 teks opsional singkat.`
+      : isExternalRef
+        ? `2. COMPOSITION RULES (ADAPTASI REFERENSI GAMBAR):
    - Ikuti struktur komposisi & proporsi ruang dari gambar referensi yang dilampirkan (baik gaya penuh/full-bleed maupun framing terpusat/kolase), tetap jaga kerapian agar foto utama pengguna terlihat jelas.`
-      : `2. COMPOSITION RULES:
+        : `2. COMPOSITION RULES:
    - Wajib menerapkan komposisi asimetris atau rule of thirds di kanvas ${canvasDescription}.
    - Pertahankan minimal 30–40% ruang kosong (whitespace) agar feed terlihat seperti majalah/galeri, bukan poster penuh sesak.`;
 

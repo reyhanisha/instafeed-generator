@@ -1,5 +1,10 @@
 import Konva from 'konva';
-import { decodeImageFromBlob, SLICE_HEIGHT, SLICE_WIDTH } from './bannerEngine';
+import {
+  decodeImageFromBlob,
+  renderUserOverlaysLayer,
+  SLICE_HEIGHT,
+  SLICE_WIDTH,
+} from './bannerEngine';
 import { loadAllAssetImages } from './assetManager';
 import { createCanvasHelpers } from './canvasHelpers';
 import type {
@@ -194,43 +199,7 @@ export function renderSlideToStage(
     stage.add(layer);
   }
 
-  if (slide.placedAssets && slide.placedAssets.length > 0) {
-    const stickerLayer = new Konva.Layer({ name: 'stickers' });
-    for (const placed of slide.placedAssets) {
-      helpers.drawAsset(stickerLayer, {
-        id: placed.instanceId,
-        assetId: placed.assetId,
-        x: placed.x,
-        y: placed.y,
-        width: placed.width,
-        height: placed.height,
-        rotation: placed.rotation,
-        opacity: placed.opacity,
-      });
-    }
-    stage.add(stickerLayer);
-  }
-
-  if (slide.placedTexts && slide.placedTexts.length > 0) {
-    const textLayer = new Konva.Layer({ name: 'custom-texts' });
-    for (const item of slide.placedTexts) {
-      helpers.drawEditorialText(textLayer, {
-        id: item.id,
-        text: item.text,
-        x: item.x,
-        y: item.y,
-        width: item.width ?? 760,
-        fontSize: item.fontSize,
-        fontFamily: item.fontFamily,
-        fontStyle: item.fontStyle ?? 'normal',
-        fill: item.fill,
-        align: item.align ?? 'center',
-        letterSpacing: item.letterSpacing ?? 0,
-        rotation: item.rotation ?? 0,
-      });
-    }
-    stage.add(textLayer);
-  }
+  renderUserOverlaysLayer(stage, helpers, slide.placedAssets, slide.placedTexts, 760);
 
   stage.draw();
 }

@@ -11,6 +11,7 @@ import {
   Plus,
   Redo2,
   RotateCcw,
+  Scissors,
   Sliders,
   Sticker,
   Trash2,
@@ -22,6 +23,7 @@ import {
   getProjectCanvasDimensions,
   loadSlotsMediaImages,
   renderBannerToStage,
+  reorderUserOverlayNode,
 } from '../engine/bannerEngine';
 import {
   computeAlignedNodePosition,
@@ -36,6 +38,7 @@ import {
 import { mount3DPreview, type Preview3DController } from '../engine/threeEngine';
 import { DriveMediaPickerModal } from './DriveMediaPickerModal';
 import { RichNodeInspector } from './RichNodeInspector';
+import { StickerMakerModal } from './StickerMakerModal';
 import { CanvasStageSkeleton } from './StudioSkeleton';
 import type {
   AssetRecord,
@@ -127,12 +130,32 @@ export function StepCanvasEditor({
   const [loadingAssets, setLoadingAssets] = useState(true);
   const [loadingStage, setLoadingStage] = useState(true);
   const [driveTargetSlotId, setDriveTargetSlotId] = useState<string | null>(null);
+  const [stickerMakerOpen, setStickerMakerOpen] = useState(false);
   const [assetThumbUrls, setAssetThumbUrls] = useState<Record<string, string>>({});
   const [assetsReadyVersion, setAssetsReadyVersion] = useState(0);
+  const revokeAssetsRef = useRef<(() => void) | null>(null);
+
+  const reloadAssetLibrary = async () => {
+    setLoadingAssets(true);
+    try {
+      const [assetItems, fontItems, loadedAssets] = await Promise.all([
+        listStoredAssets(),
+        listStoredFonts(),
+        loadAllAssetImages(),
+      ]);
+      revokeAssetsRef.current?.();
+      revokeAssetsRef.current = loadedAssets.revokeAll;
+      loadedAssetImagesRef.current = loadedAssets.images;
+      setStoredAssets(assetItems);
+      setStoredFonts(fontItems);
+      setAssetsReadyVersion((v) => v + 1);
+    } finally {
+      setLoadingAssets(false);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
-    let revokeAssets: (() => void) | null = null;
     setLoadingAssets(true);
     Promise.all([listStoredAssets(), listStoredFonts(), loadAllAssetImages()])
       .then(([assetItems, fontItems, loadedAssets]) => {
@@ -140,7 +163,8 @@ export function StepCanvasEditor({
           loadedAssets.revokeAll();
           return;
         }
-        revokeAssets = loadedAssets.revokeAll;
+        revokeAssetsRef.current?.();
+        revokeAssetsRef.current = loadedAssets.revokeAll;
         loadedAssetImagesRef.current = loadedAssets.images;
         setStoredAssets(assetItems);
         setStoredFonts(fontItems);
@@ -151,7 +175,8 @@ export function StepCanvasEditor({
       });
     return () => {
       cancelled = true;
-      revokeAssets?.();
+      revokeAssetsRef.current?.();
+      revokeAssetsRef.current = null;
     };
   }, []);
 
@@ -488,17 +513,36 @@ export function StepCanvasEditor({
     );
   };
 
+  const getNextOverlayZOrder = () => {
+    const assetMax = (project.placedAssets || []).reduce(
+      (max, item, idx) => Math.max(max, item.zOrder ?? idx),
+      0
+    );
+    const textMax = (project.placedTexts || []).reduce(
+      (max, item, idx) => Math.max(max, item.zOrder ?? 1000 + idx),
+      0
+    );
+    return Math.max(1010, assetMax, textMax) + 10;
+  };
+
   const handleAddPlacedAsset = (asset: AssetRecord) => {
-    const size = isSingle ? 180 : 320;
+    const size = isSingle ? 220 : 340;
+    const loadedImg = loadedAssetImagesRef.current[asset.id];
+    const natW = loadedImg?.naturalWidth || size;
+    const natH = loadedImg?.naturalHeight || size;
+    const scale = size / Math.max(natW, natH, 1);
+    const width = Math.max(48, Math.round(natW * scale));
+    const height = Math.max(48, Math.round(natH * scale));
     const newItem: PlacedAsset = {
       instanceId: `${asset.id}_${Date.now()}`,
       assetId: asset.id,
-      x: Math.round(canvasW / 2 - size / 2),
-      y: Math.round(canvasH / 2 - size / 2),
-      width: size,
-      height: size,
+      x: Math.round(canvasW / 2 - width / 2),
+      y: Math.round(canvasH / 2 - height / 2),
+      width,
+      height,
       rotation: 0,
       opacity: 1,
+      zOrder: getNextOverlayZOrder(),
     };
     commitCanvasChange({
       placedAssets: [...(project.placedAssets || []), newItem],
@@ -530,6 +574,7 @@ export function StepCanvasEditor({
       align: 'center',
       letterSpacing: 0,
       rotation: 0,
+      zOrder: getNextOverlayZOrder(),
     };
     commitCanvasChange({
       placedTexts: [...(project.placedTexts || []), newItem],
@@ -580,6 +625,19 @@ export function StepCanvasEditor({
       },
       `placedText:${id}:${Object.keys(patch).sort().join(',')}`
     );
+  };
+
+  const handleMoveSelectedLayer = (dir: 'forward' | 'backward' | 'front' | 'back') => {
+    if (!selectedNodeId) return;
+    const next = reorderUserOverlayNode(
+      project.placedAssets || [],
+      project.placedTexts || [],
+      selectedNodeId,
+      dir
+    );
+    if (next) {
+      commitCanvasChange(next);
+    }
   };
 
   const handleRemovePlacedText = (idOrNodeId: string) => {
@@ -1202,15 +1260,27 @@ export function StepCanvasEditor({
               }}
               onAlignNode={handleAlignSelectedNode}
               onNudgeNode={handleNudgeSelectedNode}
+              canReorderLayer={Boolean(isAssetSelected || selectedCustomText)}
+              onMoveLayer={handleMoveSelectedLayer}
               storedFonts={storedFonts}
             />
           )}
 
           {activeInspectorTab === 'stiker' && (
             <div className="space-y-4">
-              <p className="font-mono-tech text-[10px] tracking-wider text-[var(--color-ink-3)] uppercase">
-                Stiker &amp; Elemen Pixel ({imageAssets.length})
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-mono-tech text-[10px] tracking-wider text-[var(--color-ink-3)] uppercase">
+                  Koleksi Stiker ({imageAssets.length})
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setStickerMakerOpen(true)}
+                  className="studio-btn-primary min-h-[30px] px-2.5 py-1 text-[11px]"
+                >
+                  <Scissors className="h-3.5 w-3.5" />
+                  <span>Buat dari Foto / Drive</span>
+                </button>
+              </div>
 
               {loadingAssets ? (
                 <div className="grid grid-cols-2 gap-1.5">
@@ -1476,6 +1546,16 @@ export function StepCanvasEditor({
             handleFileChange(driveTargetSlotId, file);
           }
           setDriveTargetSlotId(null);
+        }}
+      />
+
+      <StickerMakerModal
+        open={stickerMakerOpen}
+        onClose={() => setStickerMakerOpen(false)}
+        saveButtonLabel="Simpan &amp; Pasang di Kanvas"
+        onSaved={async (savedAsset) => {
+          await reloadAssetLibrary();
+          handleAddPlacedAsset(savedAsset);
         }}
       />
     </div>

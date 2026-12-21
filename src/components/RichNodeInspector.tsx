@@ -5,11 +5,14 @@ import {
   AlignLeft,
   AlignRight,
   ArrowDown,
+  ArrowDownToLine,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  ArrowUpToLine,
   Bold,
   Italic,
+  Layers,
   RotateCcw,
   Trash2,
   Underline,
@@ -39,6 +42,8 @@ interface RichNodeInspectorProps {
   onRemoveSticker?: () => void;
   onAlignNode?: (axis: 'center-x' | 'center-y') => void;
   onNudgeNode?: (dx: number, dy: number) => void;
+  canReorderLayer?: boolean;
+  onMoveLayer?: (dir: 'forward' | 'backward' | 'front' | 'back') => void;
   storedFonts: FontRecord[];
 }
 
@@ -112,6 +117,8 @@ export function RichNodeInspector({
   onRemoveSticker,
   onAlignNode,
   onNudgeNode,
+  canReorderLayer = false,
+  onMoveLayer,
   storedFonts,
 }: RichNodeInspectorProps) {
   const [nudgeStep, setNudgeStep] = useState<5 | 20>(5);
@@ -888,6 +895,56 @@ export function RichNodeInspector({
               className="w-full accent-[var(--color-accent)]"
             />
           </label>
+        </div>
+      )}
+
+      {/* LAYER ORDER (STICKER CUTOUT VS CUSTOM TEXT) */}
+      {canReorderLayer && onMoveLayer && (
+        <div className="space-y-2 rounded-[var(--radius-sm)] border border-[var(--color-rule)] bg-[var(--color-paper-2)]/40 p-3">
+          <div className="flex items-center gap-1.5">
+            <Layers className="h-3.5 w-3.5 text-[var(--color-accent)]" />
+            <span className="font-mono-tech text-[10px] font-semibold tracking-wider text-[var(--color-ink-3)] uppercase">
+              Urutan Layer (Tumpuk Cutout &amp; Teks)
+            </span>
+          </div>
+          <div className="grid grid-cols-4 gap-1.5">
+            <button
+              type="button"
+              onClick={() => onMoveLayer('back')}
+              title="Paling Belakang"
+              className="studio-btn-ghost min-h-[34px] justify-center gap-1 rounded-[var(--radius-xs)] px-1.5 text-[10px]"
+            >
+              <ArrowDownToLine className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Belakang</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onMoveLayer('backward')}
+              title="Turunkan 1 Layer"
+              className="studio-btn-ghost min-h-[34px] justify-center gap-1 rounded-[var(--radius-xs)] px-1.5 text-[10px]"
+            >
+              <ArrowDown className="h-3.5 w-3.5" />
+              <span>Turun</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onMoveLayer('forward')}
+              title="Naikkan 1 Layer"
+              className="studio-btn-ghost min-h-[34px] justify-center gap-1 rounded-[var(--radius-xs)] px-1.5 text-[10px]"
+            >
+              <ArrowUp className="h-3.5 w-3.5" />
+              <span>Naik</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onMoveLayer('front')}
+              title="Paling Depan"
+              className="studio-btn-ghost min-h-[34px] justify-center gap-1 rounded-[var(--radius-xs)] px-1.5 text-[10px]"
+            >
+              <ArrowUpToLine className="h-3.5 w-3.5 text-[var(--color-accent)]" />
+              <span className="hidden sm:inline">Depan</span>
+            </button>
+          </div>
         </div>
       )}
 

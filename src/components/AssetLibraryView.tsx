@@ -5,6 +5,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Scissors,
   Sparkles,
   Trash2,
   Upload,
@@ -17,11 +18,13 @@ import {
   seedBuiltInPixelStickers,
 } from '../engine/assetManager';
 import type { AssetRecord } from '../types/studio';
+import { StickerMakerModal } from './StickerMakerModal';
 import { AssetGridSkeleton } from './StudioSkeleton';
 
 export function AssetLibraryView() {
   const [assets, setAssets] = useState<AssetRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [stickerMakerOpen, setStickerMakerOpen] = useState(false);
   const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
   const [aliasInput, setAliasInput] = useState('');
   const [labelInput, setLabelInput] = useState('');
@@ -83,7 +86,7 @@ export function AssetLibraryView() {
     setStatus(null);
     setError(null);
     await seedBuiltInPixelStickers({ force: true });
-    setStatus('Stiker pixel bawaan berhasil dipulihkan ke Asset Library.');
+    setStatus('Stiker pixel & vektor bawaan berhasil dipulihkan ke Asset Library.');
     await refresh();
   };
 
@@ -109,14 +112,25 @@ export function AssetLibraryView() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleRestorePixelStickers}
-          className="studio-btn-ghost text-xs"
-        >
-          <Sparkles className="h-3.5 w-3.5 text-[var(--color-accent)]" />
-          <span>Pulihkan Stiker Pixel</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setStickerMakerOpen(true)}
+            className="studio-btn-primary text-xs"
+          >
+            <Scissors className="h-3.5 w-3.5" />
+            <span>Buat Stiker dari Foto</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleRestorePixelStickers}
+            className="studio-btn-ghost text-xs"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-[var(--color-accent)]" />
+            <span>Pulihkan Stiker Bawaan</span>
+          </button>
+        </div>
       </header>
 
       {/* Dedicated Balanced Upload Bar Card */}
@@ -254,6 +268,16 @@ export function AssetLibraryView() {
           </div>
         )}
       </section>
+
+      <StickerMakerModal
+        open={stickerMakerOpen}
+        onClose={() => setStickerMakerOpen(false)}
+        onSaved={async (saved) => {
+          setError(null);
+          setStatus(`Stiker cutout "${saved.id}" berhasil disimpan ke Asset Library.`);
+          await refresh();
+        }}
+      />
     </div>
   );
 }

@@ -68,7 +68,8 @@ export async function decodeAndScaleToCanvas(
 
 async function resolveLocalImglyPublicPath(): Promise<string | undefined> {
   if (typeof window === 'undefined' || typeof fetch === 'undefined') return undefined;
-  const localBase = `${window.location.origin}/imgly/`;
+  const basePath = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
+  const localBase = new URL(`${basePath}imgly/`, window.location.origin).toString();
   try {
     const res = await fetch(`${localBase}resources.json`, { cache: 'force-cache' });
     if (!res.ok) return undefined;
